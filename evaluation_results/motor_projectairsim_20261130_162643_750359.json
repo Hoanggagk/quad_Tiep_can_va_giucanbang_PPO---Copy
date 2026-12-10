@@ -1,0 +1,71 @@
+{
+  "checkpoint": "drone-control-using-reinforcement-learning\\checkpoints_motor_transfer\\pybullet_motor_20261130_152815_898598\\episode_003116_step_000400000.pth",
+  "checkpoint_source_id": "sha256:a58b0e9628660e13b924a719d36394d3d74e0e863e3facdabf2f7943a6c2ee91",
+  "episodes": [
+    {
+      "episode": 0,
+      "seed": 42,
+      "steps": 4,
+      "reward": 0.12323407209715959,
+      "terminated": true,
+      "truncated": false,
+      "success": false,
+      "termination_reason": "ground_touch",
+      "position_error_m": 1.8091826736927035,
+      "velocity_norm_mps": 2.2965341806423343,
+      "saturation_fraction": 0.0
+    },
+    {
+      "episode": 1,
+      "seed": 43,
+      "steps": 1,
+      "reward": -0.07097083330154419,
+      "terminated": true,
+      "truncated": false,
+      "success": false,
+      "termination_reason": "ground_touch",
+      "position_error_m": 2.1749690175056458,
+      "velocity_norm_mps": 3.5719335079193115,
+      "saturation_fraction": 0.0
+    },
+    {
+      "episode": 2,
+      "seed": 44,
+      "steps": 1,
+      "reward": -0.07003454864025116,
+      "terminated": true,
+      "truncated": false,
+      "success": false,
+      "termination_reason": "ground_touch",
+      "position_error_m": 2.157109349966049,
+      "velocity_norm_mps": 3.5251498222351074,
+      "saturation_fraction": 0.0
+    },
+    {
+      "episode": 3,
+      "seed": 45,
+      "steps": 1,
+      "reward": -0.05680936574935913,
+      "terminated": true,
+      "truncated": false,
+      "success": false,
+      "termination_reason": "ground_touch",
+      "position_error_m": 1.9317658990621567,
+      "velocity_norm_mps": 2.8642669320106506,
+      "saturation_fraction": 0.0
+    },
+    {
+      "episode": 4,
+      "seed": 46,
+      "steps": 2,
+      "reward": 0.004118232696783505,
+      "terminated": true,
+      "truncated": false,
+      "success": false,
+      "termination_reason": "ground_touch",
+      "position_error_m": 1.8236072659492493,
+      "velocity_norm_mps": 2.444949746131897,
+      "saturation_fraction": 0.0
+    }
+  ]
+}

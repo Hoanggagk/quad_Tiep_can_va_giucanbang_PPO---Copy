@@ -111,6 +111,12 @@ class TrainingMonitor:
         success_rate: Any = None,
         ppo_metrics: dict[str, Any] | None = None,
         action_near_bound_fraction: Any = None,
+        position_error_m: Any = None,
+        velocity_norm_mps: Any = None,
+        attitude_error_rad: Any = None,
+        angular_velocity_norm_radps: Any = None,
+        hold_progress_percent: Any = None,
+        termination_reason: str | None = None,
     ) -> dict[str, Any]:
         """Ghi nhận một episode và trả về các trường monitoring để ghi CSV."""
         reward = float(reward)
@@ -160,6 +166,14 @@ class TrainingMonitor:
             "action_near_bound_fraction": _optional_float(
                 action_near_bound_fraction
             ),
+            "position_error_m": _optional_float(position_error_m),
+            "velocity_norm_mps": _optional_float(velocity_norm_mps),
+            "attitude_error_rad": _optional_float(attitude_error_rad),
+            "angular_velocity_norm_radps": _optional_float(
+                angular_velocity_norm_radps
+            ),
+            "hold_progress_percent": _optional_float(hold_progress_percent),
+            "termination_reason": termination_reason,
             "ppo": {
                 key: _optional_float(value)
                 for key, value in (ppo_metrics or {}).items()
@@ -213,6 +227,7 @@ class TrainingMonitor:
                 f"survival={survival_text} pos_rmse={position_text} "
                 f"att_rmse={attitude_text} | "
                 f"stage={stage_index}:{stage_name or '--'} | "
+                f"hold={snapshot['hold_progress_percent'] or 0.0:.0f}% "
                 f"speed={throughput:.1f} step/s ETA={_format_duration(eta)}"
             )
 
@@ -240,6 +255,10 @@ class TrainingMonitor:
                 ""
                 if snapshot["action_std"] is None
                 else f"{snapshot['action_std']:.9g}"
+            ),
+            "hold_progress_percent": (
+                "" if snapshot["hold_progress_percent"] is None
+                else f"{snapshot['hold_progress_percent']:.6g}"
             ),
         }
 

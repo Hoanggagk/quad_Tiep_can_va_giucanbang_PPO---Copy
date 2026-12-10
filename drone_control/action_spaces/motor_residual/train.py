@@ -11,14 +11,18 @@ import asyncio
 import csv
 import hashlib
 import json
-from dataclasses import asdict
+import math
+from dataclasses import asdict, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from drone_control.action_spaces.motor_residual.curriculum import MotorCurriculum
+from drone_control.action_spaces.motor_residual.curriculum import (
+    MotorCurriculum,
+    default_motor_curriculum,
+)
 from drone_control.action_spaces.motor_residual.env import (
     ACTION_MAPPING,
     ACTION_MAPPING_VERSION,
@@ -29,36 +33,39 @@ from drone_control.action_spaces.motor_residual.env import (
     PROJECTAIRSIM_SIGNAL_BOUNDS,
 )
 from drone_control.action_spaces.motor_residual.monitoring import TrainingMonitor
+from drone_control.task_contract import DEFAULT_TASK_CONTRACT
 
 
 STATE_DIM = len(OBSERVATION_LAYOUT)
 ACTION_DIM = 4
-CHECKPOINT_SCHEMA_VERSION = 5
-CONTROL_FREQUENCY_HZ = 100.0
+CHECKPOINT_SCHEMA_VERSION = 9
+CONTROL_FREQUENCY_HZ = 50.0
 CONTROL_DT = 1.0 / CONTROL_FREQUENCY_HZ
-POLICY_DISTRIBUTION = "tanh_squashed_gaussian"
+MOTOR_TASK_CONTRACT = replace(DEFAULT_TASK_CONTRACT, motor_episode_seconds=15.0)
+POLICY_DISTRIBUTION = "mean_tanh_gaussian"
+ACTION_CORRELATION = 0.20
 
 LOG_ROOT = Path("log_dir") / "hover_motor"
 CHECKPOINT_ROOT = Path("checkpoints_motor")
 
-ACTION_STD_INIT = 0.10
-ACTION_STD_DECAY_RATE = 0.005
-ACTION_STD_DECAY_FREQ_EPISODES = 100
-MIN_ACTION_STD = 0.03
+ACTION_STD_INIT = 0.6
+ACTION_STD_DECAY_RATE = 0.10
+ACTION_STD_DECAY_FREQ_TIMESTEPS = 250_000
+MIN_ACTION_STD = 0.1
 MAX_TRAINING_TIMESTEPS = 1_000_000
-UPDATE_TIMESTEP = 4_000
+UPDATE_TIMESTEP = 2_000
 SAVE_MODEL_FREQ = 100_000
-STEPS_PER_EPISODE = 1_000
+STEPS_PER_EPISODE = round(MOTOR_TASK_CONTRACT.motor_episode_seconds / CONTROL_DT)
 MONITOR_EVERY_EPISODES = 10
 MONITOR_ROLLING_WINDOW = 20
 
-K_EPOCHS = 10
-EPS_CLIP = 0.1
+K_EPOCHS = 80
+EPS_CLIP = 0.2
 GAMMA = 0.995
-LR_ACTOR = 3e-5
+LR_ACTOR = 3e-4
 LR_CRITIC = 3e-4
 GAE_LAMBDA = 0.975
-TARGET_KL = 0.01
+TARGET_KL = None
 
 
 def make_run_id(now: datetime | None = None) -> str:
@@ -72,7 +79,9 @@ def source_fingerprint() -> str:
     source_paths = (
         Path(__file__).resolve(),
         Path(__file__).resolve().with_name("env.py"),
+        Path(__file__).resolve().with_name("action_mapping.py"),
         Path(__file__).resolve().with_name("curriculum.py"),
+        Path(__file__).resolve().with_name("reward.py"),
         project_root / "drone_control" / "algorithms" / "ppo.py",
     )
     for path in source_paths:
@@ -125,8 +134,9 @@ def build_checkpoint_metadata(
             "lr_actor": LR_ACTOR,
             "lr_critic": LR_CRITIC,
             "action_std_init": ACTION_STD_INIT,
+            "action_correlation": ACTION_CORRELATION,
             "action_std_decay_rate": ACTION_STD_DECAY_RATE,
-            "action_std_decay_freq_episodes": ACTION_STD_DECAY_FREQ_EPISODES,
+            "action_std_decay_freq_timesteps": ACTION_STD_DECAY_FREQ_TIMESTEPS,
             "min_action_std": MIN_ACTION_STD,
         },
         "curriculum": {
@@ -196,12 +206,29 @@ def validate_resume_checkpoint(checkpoint_path: Path) -> dict[str, Any]:
                 f"cần {value!r}"
             )
     task_contract = metadata.get("task_contract", {})
-    if task_contract.get("version") != 1:
+    if task_contract.get("version") != 2:
         raise ValueError(
             "Checkpoint không tương thích: task_contract.version="
-            f"{task_contract.get('version')!r}, cần 1"
+            f"{task_contract.get('version')!r}, cần 2"
         )
     return metadata
+
+
+def make_training_curriculum(
+    *, initial_stage: int = 0, seed: int | None = None
+) -> MotorCurriculum:
+    stages = tuple(
+        replace(
+            stage,
+            min_evaluation_episodes=10,
+            min_survival_rate=0.80,
+            min_success_rate=0.70,
+            max_position_rmse_m=1.10 if stage.name == "takeoff" else 0.35,
+            max_attitude_rmse_rad=math.radians(15.0),
+        )
+        for stage in default_motor_curriculum()
+    )
+    return MotorCurriculum(stages=stages, initial_stage=initial_stage, seed=seed)
 
 
 async def train(
@@ -214,6 +241,7 @@ async def train(
     monitor_enabled: bool = True,
 ) -> Path:
     # Import trễ để các công cụ kiểm tra metadata không bắt buộc cài PyTorch.
+    import torch
     from drone_control.algorithms.ppo import PPO
 
     if max_timesteps <= 0:
@@ -225,19 +253,27 @@ async def train(
     resume_metadata = (
         validate_resume_checkpoint(resume_path) if resume_path is not None else None
     )
+    if seed is not None:
+        np.random.seed(seed)
+        torch.manual_seed(seed)
     run_id = make_run_id()
     log_dir = LOG_ROOT / run_id
     checkpoint_dir = CHECKPOINT_ROOT / run_id
     log_dir.mkdir(parents=True, exist_ok=False)
     checkpoint_dir.mkdir(parents=True, exist_ok=False)
 
-    curriculum = MotorCurriculum(
+    curriculum = make_training_curriculum(
         initial_stage=int(resume_metadata["curriculum"]["stage_index"])
         if resume_metadata is not None
         else 0,
         seed=seed,
     )
-    env = DroneMotorHoverEnv(dt=CONTROL_DT, curriculum=curriculum)
+    env = DroneMotorHoverEnv(
+        dt=CONTROL_DT,
+        curriculum=curriculum,
+        task_contract=MOTOR_TASK_CONTRACT,
+        use_takeoff_curriculum_hold=True,
+    )
     agent = PPO(
         STATE_DIM,
         ACTION_DIM,
@@ -252,6 +288,7 @@ async def train(
         action_distribution=POLICY_DISTRIBUTION,
         gae_lambda=GAE_LAMBDA,
         target_kl=TARGET_KL,
+        action_correlation=ACTION_CORRELATION,
     )
     if resume_path is not None:
         agent.load(str(resume_path))
@@ -275,7 +312,8 @@ async def train(
                 log_file,
                 fieldnames=(
                     "episode", "timestep", "reward", "steps", "survived",
-                    "success", "stage_index", "stage_name", "survival_rate",
+                    "success", "termination_reason", "hold_progress_percent",
+                    "stage_index", "stage_name", "survival_rate",
                     "success_rate",
                     "position_rmse_m", "attitude_rmse_rad",
                     "progress_percent", "elapsed_seconds", "timesteps_per_second",
@@ -298,7 +336,8 @@ async def train(
                 step_count = 0
                 episode_actions: list[np.ndarray] = []
                 for step_count in range(1, STEPS_PER_EPISODE + 1):
-                    action = agent.select_action(observation)
+                    raw_action = agent.select_action(observation)
+                    action = np.clip(raw_action, -1.0, 1.0)
                     episode_actions.append(np.asarray(action, dtype=np.float64))
                     observation, reward, terminated, truncated, final_info = await env.step(action)
                     budget_truncated = timestep + 1 >= max_timesteps and not terminated
@@ -312,6 +351,8 @@ async def train(
                     if timestep % UPDATE_TIMESTEP == 0:
                         agent.update()
                         last_update_metrics = dict(agent.last_update_metrics)
+                    if timestep % ACTION_STD_DECAY_FREQ_TIMESTEPS == 0:
+                        agent.decay_action_std(ACTION_STD_DECAY_RATE, MIN_ACTION_STD)
                     if timestep % SAVE_MODEL_FREQ == 0:
                         path = checkpoint_dir / f"episode_{episode:06d}_step_{timestep:09d}.pth"
                         save_checkpoint_with_metadata(
@@ -331,6 +372,17 @@ async def train(
                 curriculum_info = final_info.get(
                     "curriculum", reset_info.get("curriculum", {})
                 )
+                curriculum_task = final_info.get("curriculum_task")
+                task_status = curriculum_task or final_info.get("task") or {}
+                required_hold_seconds = (
+                    DroneMotorHoverEnv.TAKEOFF_CURRICULUM_HOLD_SECONDS
+                    if curriculum_task is not None
+                    else MOTOR_TASK_CONTRACT.training_sustained_seconds
+                )
+                hold_progress = min(
+                    100.0, 100.0 * task_status.get("sustained_seconds", 0.0)
+                    / required_hold_seconds
+                )
                 episode_data = {
                     "episode": episode,
                     "timestep": timestep,
@@ -341,6 +393,7 @@ async def train(
                     "stage_name": curriculum_info.get("stage_name"),
                     "survival_rate": curriculum_result.get("survival_rate"),
                     "success": curriculum_result.get("success", False),
+                    "termination_reason": final_info.get("termination_reason"),
                     "success_rate": curriculum_result.get("success_rate"),
                     "position_rmse_m": curriculum_result.get("position_rmse_m"),
                     "attitude_rmse_rad": curriculum_result.get("attitude_rmse_rad"),
@@ -375,6 +428,8 @@ async def train(
                         success=bool(episode_data["success"]),
                         success_rate=episode_data["success_rate"],
                         ppo_metrics=last_update_metrics,
+                        hold_progress_percent=hold_progress,
+                        termination_reason=episode_data["termination_reason"],
                         action_near_bound_fraction=episode_data[
                             "action_near_bound_fraction"
                         ],
@@ -383,8 +438,6 @@ async def train(
                 writer.writerow(episode_data)
                 log_file.flush()
                 episode += 1
-                if episode % ACTION_STD_DECAY_FREQ_EPISODES == 0:
-                    agent.decay_action_std(ACTION_STD_DECAY_RATE, MIN_ACTION_STD)
     except BaseException as error:
         monitor.finish(
             "interrupted" if isinstance(error, KeyboardInterrupt) else "failed",

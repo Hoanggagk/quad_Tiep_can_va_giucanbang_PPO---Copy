@@ -4,7 +4,7 @@ Visualization tool for drone PPO training and evaluation results.
 Usage examples:
   # Plot training learning curve from a log CSV
   python -m tools.visualization.visualize_results --training-log log_dir/PPO_log_hover_projectairsim.csv
-
+python -m tools.visualization.visualize_results --training-log drone-control-using-reinforcement-learning/log_dir/hover_motor_transfer/log_training_4R/training_4R.csv
   # Plot trajectories from a folder (test_results/Co_nhieu, control_results, ...)
     python -m tools.visualization.visualize_results --trajectories control_results --goal 0 0 -2
 

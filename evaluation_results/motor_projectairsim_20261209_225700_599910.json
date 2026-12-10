@@ -1,0 +1,73 @@
+{
+  "checkpoint": "drone-control-using-reinforcement-learning\\checkpoints_motor_transfer\\pybullet_motor_20261208_094916_911405\\final_episode_001794_step_001000000.pth",
+  "checkpoint_source_id": "sha256:b3f13809d9a794086ab97ea7bcec1f2e4191b67cb2cd1049f80549381fa2cbe2",
+  "checkpoint_stage": "takeoff",
+  "stage": "takeoff",
+  "episodes": [
+    {
+      "episode": 0,
+      "seed": 42,
+      "steps": 1,
+      "reward": -0.14657868475747488,
+      "terminated": true,
+      "truncated": false,
+      "success": false,
+      "termination_reason": "ground_touch",
+      "position_error_m": 2.2536425590515137,
+      "velocity_norm_mps": 3.673892468214035,
+      "saturation_fraction": 0.0
+    },
+    {
+      "episode": 1,
+      "seed": 43,
+      "steps": 1,
+      "reward": -0.19194858649045338,
+      "terminated": true,
+      "truncated": false,
+      "success": false,
+      "termination_reason": "ground_touch",
+      "position_error_m": 2.7948352694511414,
+      "velocity_norm_mps": 4.80535626411438,
+      "saturation_fraction": 0.0
+    },
+    {
+      "episode": 2,
+      "seed": 44,
+      "steps": 1,
+      "reward": -0.18185849964476822,
+      "terminated": true,
+      "truncated": false,
+      "success": false,
+      "termination_reason": "ground_touch",
+      "position_error_m": 2.6604167222976685,
+      "velocity_norm_mps": 4.553794860839844,
+      "saturation_fraction": 0.0
+    },
+    {
+      "episode": 3,
+      "seed": 45,
+      "steps": 1,
+      "reward": -0.16874803735214575,
+      "terminated": true,
+      "truncated": false,
+      "success": false,
+      "termination_reason": "ground_touch",
+      "position_error_m": 2.497994601726532,
+      "velocity_norm_mps": 4.226863384246826,
+      "saturation_fraction": 0.0
+    },
+    {
+      "episode": 4,
+      "seed": 46,
+      "steps": 1,
+      "reward": -0.15844983769534418,
+      "terminated": true,
+      "truncated": false,
+      "success": false,
+      "termination_reason": "ground_touch",
+      "position_error_m": 2.3798378109931946,
+      "velocity_norm_mps": 3.970012068748474,
+      "saturation_fraction": 0.0
+    }
+  ]
+}

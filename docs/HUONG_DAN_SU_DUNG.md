@@ -154,9 +154,10 @@ mô phỏng hoặc khu vực thử nghiệm đã kiểm soát.
 ## 5. Residual motor action space
 
 Policy sinh bốn action theo thứ tự `[FL, FR, RL, RR]`. Environment ánh xạ
-`[-1, 1]^4` theo kiểu hover-centered sang toàn miền control signal `[0,1]^4`
-của ProjectAirSim. `-1` dừng rotor, `0` là operating point hover và `1` là
-maximum signal; calibration nằm trong `config/motor_control.json`.
+`[-1, 1]^4` đối xứng quanh hover theo
+`signal = hover_signal + min(hover_signal, 1-hover_signal) * action`.
+Action `0` đúng operating point hover; calibration nằm trong
+`config/motor_control.json`.
 
 ### 5.1. Kiểm tra actuator
 
@@ -207,10 +208,19 @@ python -m drone_control.action_spaces.motor_residual.train `
   --seed 42
 ```
 
-Profile mặc định dùng control 100 Hz (`dt=0.01 s`), episode tối đa 1.000 bước
-(10 giây), PPO update mỗi 4.000 transition và lưu checkpoint mỗi 100.000
-transition. Exploration bắt đầu với `action_std=0.10` và giảm tới tối thiểu
-`0.03`.
+Profile mặc định dùng control 50 Hz (`dt=0.02 s`), episode tối đa 750 bước
+(15 giây), PPO update mỗi 2.000 transition và lưu checkpoint mỗi 100.000
+transition. Actor và Critic dùng learning rate `3e-4`. Mỗi update chạy 80 epoch
+với `target_kl=None`. Exploration bắt đầu ở `action_std=0.6`, giảm `0.10` sau
+mỗi 250.000 timestep và dừng giảm ở `0.1`.
+
+Một policy duy nhất học nhiệm vụ reach-and-hold qua bốn stage:
+`takeoff → short_reaching → attitude_hover → robust_takeoff`. Stage `takeoff`
+đặt chính xác drone tại `[0,0,-0.5]`, goal `[0,0,-2]` và không thêm nhiễu hoặc
+domain randomization. Tracker chính thức kiểm tra vị trí, vận tốc, attitude,
+angular velocity và yaw trong 2 giây. Riêng khi xét chuyển stage `takeoff`,
+tracker curriculum dùng vị trí, roll/pitch và sai số yaw dưới 30° trong 2 giây.
+[Cấu hình curriculum](../drone_control/action_spaces/motor_residual/docs/CURRICULUM.md)
 
 Mỗi lần chạy tạo `run_id` duy nhất:
 
@@ -229,9 +239,10 @@ python -m drone_control.action_spaces.motor_residual.train `
   --seed 42
 ```
 
-Checkpoint bắt buộc có sidecar `.pth.json` hợp lệ, schema v5,
-`reward_version=3`, `state_dim=13`, `action_dim=4` và đúng thứ tự actuator.
-Không resume checkpoint 50 Hz hoặc reward version cũ cho profile này.
+Checkpoint bắt buộc có sidecar `.pth.json` hợp lệ, schema v9,
+`reward_version=8`, task contract v2, `state_dim=13`, `action_dim=4` và đúng thứ tự actuator.
+Checkpoint 100 Hz có thể resume nếu khớp các trường tương thích. Lượt chạy
+mới dùng chu kỳ điều khiển 20 ms. Xem [kiểm tra checkpoint motor](../drone_control/action_spaces/motor_residual/docs/ACTION_SPACE.md#7-checkpoint-kiểm-tra-và-đánh-giá-trong-projectairsim).
 
 ## 6. Vẽ và phân tích kết quả
 

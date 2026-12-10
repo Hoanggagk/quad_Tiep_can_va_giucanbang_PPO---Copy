@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, Mock
 
 import numpy as np
 
+from drone_control.action_spaces.motor_residual.curriculum import MotorCurriculum
 from drone_control.action_spaces.motor_residual.env import (
     ACTUATOR_ORDER,
     DroneMotorHoverEnv,
@@ -51,16 +52,16 @@ class TestMotorActionMapping(unittest.TestCase):
             rtol=1e-6,
         )
 
-    def test_full_action_bounds_cover_projectairsim_signal_range(self) -> None:
+    def test_action_mapping_is_symmetric_around_hover(self) -> None:
         command = self.env.action_to_motor_command([-1.0, 0.0, 1.0, 0.5])
+        scale = 0.05
         np.testing.assert_allclose(
             command.control_signal,
             [
-                0.0,
+                self.env.hover_control_signal - scale,
                 self.env.hover_control_signal,
-                1.0,
-                self.env.hover_control_signal
-                + 0.5 * (1.0 - self.env.hover_control_signal),
+                self.env.hover_control_signal + scale,
+                self.env.hover_control_signal + 0.5 * scale,
             ],
             rtol=1e-6,
             atol=1e-7,
@@ -77,12 +78,14 @@ class TestMotorActionMapping(unittest.TestCase):
         expected = np.square(command.rpm.astype(np.float64) / self.env.max_rpm)
         np.testing.assert_allclose(command.control_signal, expected, rtol=1e-6)
 
-    def test_hover_bias_moves_neutral_point_but_preserves_full_bounds(self) -> None:
+    def test_hover_bias_moves_neutral_point_and_keeps_symmetric_residual(self) -> None:
         self.env.hover_signal_bias = 0.03
         command = self.env.action_to_motor_command([-1.0, 0.0, 1.0, 0.0])
+        hover = self.env.hover_control_signal + 0.03
+        scale = 0.05
         np.testing.assert_allclose(
             command.control_signal,
-            [0.0, self.env.hover_control_signal + 0.03, 1.0, self.env.hover_control_signal + 0.03],
+            [hover - scale, hover, hover + scale, hover],
             rtol=1e-6,
             atol=1e-7,
         )
@@ -130,6 +133,27 @@ class TestMotorObservation(unittest.TestCase):
         observation = self.env.get_observation()
         self.assertAlmostEqual(float(observation[6]), 1.0, places=6)
 
+    def test_angular_velocity_uses_world_axes_for_a_tilted_drone(self) -> None:
+        first = make_pose(1_000_000_000)
+        second = make_pose(1_020_000_000)
+        tilt = math.pi / 4
+        half_turn = 0.01
+        first["rotation"] = dict(w=math.cos(tilt), x=math.sin(tilt), y=0.0, z=0.0)
+        second["rotation"] = dict(
+            w=math.cos(half_turn) * math.cos(tilt),
+            x=math.cos(half_turn) * math.sin(tilt),
+            y=math.sin(half_turn) * math.cos(tilt),
+            z=-math.sin(half_turn) * math.sin(tilt),
+        )
+        self.env.pose_callback("pose", first)
+        self.env.pose_callback("pose", second)
+        np.testing.assert_allclose(self.env.get_observation()[9:12], [0, 1, 0], atol=1e-6)
+
+        second["time_stamp"] = 1_040_000_000
+        second["rotation"] = {key: -value for key, value in second["rotation"].items()}
+        self.env.pose_callback("pose", second)
+        np.testing.assert_allclose(self.env.get_observation()[9:12], [0, 0, 0], atol=1e-6)
+
     def test_last_observation_element_is_distance_to_goal(self) -> None:
         self.env.goal_pose = np.array([1.0, -1.0, -3.0])
         self.env.pose_callback("pose", make_pose(1_000_000_000, x=0.25, y=-0.5, z=-2.0))
@@ -143,7 +167,11 @@ class TestMotorObservation(unittest.TestCase):
 
 class TestMotorRuntimeSafety(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
-        self.env = DroneMotorHoverEnv(connect=False, pose_timeout_seconds=0.001)
+        self.env = DroneMotorHoverEnv(
+            connect=False,
+            pose_timeout_seconds=0.001,
+            use_takeoff_curriculum_hold=True,
+        )
         self.world = Mock()
         self.world.get_sim_time.return_value = 1_000_000_000
         self.client = Mock()
@@ -189,8 +217,9 @@ class TestMotorRuntimeSafety(unittest.IsolatedAsyncioTestCase):
     async def test_successful_step_updates_previous_motor_state(self) -> None:
         self.actor.set_control_signals.return_value = True
         self.env._wait_for_pose_sync_async = AsyncMock(return_value=None)
+        self.env._previous_position_error_m = 0.5
 
-        observation, _, terminated, truncated, info = await self.env.step(
+        observation, reward, terminated, truncated, info = await self.env.step(
             np.zeros(4)
         )
 
@@ -199,12 +228,35 @@ class TestMotorRuntimeSafety(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(truncated)
         self.assertIn("reward_terms", info)
         self.assertIn("total", info["reward_terms"])
+        self.assertAlmostEqual(reward, 2.10)
+        self.assertEqual(self.env._previous_position_error_m, 0.0)
         np.testing.assert_allclose(
             self.env.prev_motor_signal,
             self.env.hover_control_signal,
             rtol=1e-6,
         )
         np.testing.assert_allclose(info["motor_rpm"], self.env.hover_rpm, rtol=1e-6)
+
+    async def test_takeoff_counts_curriculum_success_on_official_timeout(self) -> None:
+        self.actor.set_control_signals.return_value = True
+        self.env._wait_for_pose_sync_async = AsyncMock()
+        self.env.curriculum = MotorCurriculum(seed=1)
+        self.env.episode_conditions = self.env.curriculum.sample_episode()
+        self.env.actor_pose[5] = math.radians(20.0)
+        self.env.linear_velocity[0] = 0.5
+        self.env._step_count = self.env.MAX_STEPS_PER_EPISODE - 100
+
+        for _ in range(100):
+            _, _, terminated, truncated, info = await self.env.step(np.zeros(4))
+
+        self.assertFalse(terminated)
+        self.assertTrue(truncated)
+        self.assertEqual(info["termination_reason"], "timeout")
+        self.assertFalse(info["is_success"])
+        self.assertEqual(info["curriculum_task"]["sustained_seconds"], 2.0)
+        self.assertTrue(info["curriculum_result"]["success"])
+        self.assertTrue(info["curriculum_result"]["survived"])
+        self.assertEqual(info["curriculum_result"]["attitude_rmse_rad"], 0.0)
 
     async def test_close_stops_all_rotors(self) -> None:
         self.actor.set_control_signals.return_value = True

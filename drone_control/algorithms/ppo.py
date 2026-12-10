@@ -1,15 +1,14 @@
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
 from torch.distributions import MultivariateNormal
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 
 CLIPPED_GAUSSIAN = "clipped_gaussian"
-TANH_SQUASHED_GAUSSIAN = "tanh_squashed_gaussian"
+MEAN_TANH_GAUSSIAN = "mean_tanh_gaussian"
 SUPPORTED_ACTION_DISTRIBUTIONS = {
     CLIPPED_GAUSSIAN,
-    TANH_SQUASHED_GAUSSIAN,
+    MEAN_TANH_GAUSSIAN,
 }
 
 
@@ -107,6 +106,7 @@ class ActorCritic(nn.Module):
         action_low=-1.5,
         action_high=1.5,
         action_distribution=CLIPPED_GAUSSIAN,
+        action_correlation=0.0,
     ):
         super(ActorCritic, self).__init__()
 
@@ -124,30 +124,31 @@ class ActorCritic(nn.Module):
                 f"action_distribution không hỗ trợ: {action_distribution!r}"
             )
         self.action_distribution = action_distribution
+        if not 0.0 <= action_correlation < 1.0:
+            raise ValueError("action_correlation phải thuộc [0, 1)")
+        self.action_correlation = float(action_correlation)
         self.action_var = torch.full((action_dim,), action_std_init * action_std_init).to(device)
 
-        # Chuẩn hóa đầu vào: giảm bão hòa Tanh khi state có giá trị lớn (x,y,z tính bằng mét)
-        # LayerNorm học scale/shift phù hợp trong quá trình train, không cần biết phân phối trước
-        self.state_norm = nn.LayerNorm(state_dim)
+        self.state_norm = (
+            nn.Identity()
+            if self.action_distribution == MEAN_TANH_GAUSSIAN
+            else nn.LayerNorm(state_dim)
+        )
 
+        actor_output = nn.Linear(64, action_dim)
         actor_layers = [
             nn.Linear(state_dim, 64),
             nn.Tanh(),
             nn.Linear(64, 64),
             nn.Tanh(),
-            nn.Linear(64, action_dim),
+            actor_output,
+            nn.Tanh(),
         ]
+        if self.action_distribution == MEAN_TANH_GAUSSIAN:
+            nn.init.zeros_(actor_output.weight)
+            nn.init.zeros_(actor_output.bias)
         if self.action_distribution == CLIPPED_GAUSSIAN:
-            actor_layers.extend(
-                [
-                    nn.Tanh(),
-                    ScaleAction(
-                        self.action_low,
-                        self.action_high,
-                        action_dim,
-                    ),
-                ]
-            )
+            actor_layers.append(ScaleAction(self.action_low, self.action_high, action_dim))
         self.actor = nn.Sequential(*actor_layers)
         # critic
         self.critic = nn.Sequential(
@@ -162,64 +163,32 @@ class ActorCritic(nn.Module):
         self.action_var = torch.full((self.action_dim,), new_action_std * new_action_std).to(device)
 
 
-    def _action_scale_and_bias(self, reference):
-        action_low = torch.as_tensor(
-            self.action_low, dtype=reference.dtype, device=reference.device
+    @torch.no_grad()
+    def act_deterministic(self, state):
+        return self.actor(self.state_norm(state))
+
+    def _covariance_matrix(self, reference):
+        action_var = self.action_var.to(
+            dtype=reference.dtype, device=reference.device
+        ).expand_as(reference)
+        action_std = torch.sqrt(action_var)
+        correlation = self.action_correlation * torch.ones(
+            (self.action_dim, self.action_dim),
+            dtype=reference.dtype,
+            device=reference.device,
         )
-        action_high = torch.as_tensor(
-            self.action_high, dtype=reference.dtype, device=reference.device
-        )
-        return 0.5 * (action_high - action_low), 0.5 * (
-            action_high + action_low
-        )
-
-
-    @staticmethod
-    def _log_one_minus_tanh_squared(pre_tanh_action):
-        """Log-Jacobian ổn định số cho phép biến đổi tanh."""
-        return 2.0 * (
-            torch.log(torch.tensor(2.0, dtype=pre_tanh_action.dtype, device=pre_tanh_action.device))
-            - pre_tanh_action
-            - F.softplus(-2.0 * pre_tanh_action)
-        )
-
-
-    def _squash_action(self, pre_tanh_action):
-        action_scale, action_bias = self._action_scale_and_bias(pre_tanh_action)
-        return action_bias + action_scale * torch.tanh(pre_tanh_action)
-
-
-    def _squashed_logprob(self, dist, pre_tanh_action):
-        action_scale, _ = self._action_scale_and_bias(pre_tanh_action)
-        log_abs_det = torch.log(action_scale) + self._log_one_minus_tanh_squared(
-            pre_tanh_action
-        )
-        return dist.log_prob(pre_tanh_action) - log_abs_det.sum(dim=-1)
-
-
-    def _unsquash_action(self, action):
-        """Khôi phục latent action; guard chỉ xử lý sai số float sát biên."""
-        action_scale, action_bias = self._action_scale_and_bias(action)
-        normalized_action = (action - action_bias) / action_scale
-        epsilon = torch.finfo(action.dtype).eps
-        normalized_action = torch.clamp(
-            normalized_action, -1.0 + epsilon, 1.0 - epsilon
-        )
-        return torch.atanh(normalized_action)
+        correlation.fill_diagonal_(1.0)
+        return correlation * action_std.unsqueeze(-1) * action_std.unsqueeze(-2)
 
 
     def act(self, state):
         state = self.state_norm(state)
         action_mean = self.actor(state)
-        cov_mat = torch.diag(self.action_var).unsqueeze(dim=0)
+        cov_mat = self._covariance_matrix(action_mean)
         dist = MultivariateNormal(action_mean, cov_mat)
 
-        if self.action_distribution == TANH_SQUASHED_GAUSSIAN:
-            pre_tanh_action = dist.sample()
-            action = self._squash_action(pre_tanh_action)
-            action_logprob = self._squashed_logprob(dist, pre_tanh_action)
-        else:
-            action = dist.sample()
+        action = dist.sample()
+        if self.action_distribution == CLIPPED_GAUSSIAN:
             action_low = torch.as_tensor(
                 self.action_low, dtype=action.dtype, device=action.device
             )
@@ -227,7 +196,7 @@ class ActorCritic(nn.Module):
                 self.action_high, dtype=action.dtype, device=action.device
             )
             action = torch.maximum(torch.minimum(action, action_high), action_low)
-            action_logprob = dist.log_prob(action)
+        action_logprob = dist.log_prob(action)
         state_val = self.critic(state)  # state đã được norm ở đầu act()
 
         return action.detach(), action_logprob.detach(), state_val.detach()
@@ -237,23 +206,15 @@ class ActorCritic(nn.Module):
         state = self.state_norm(state)
         action_mean = self.actor(state)
 
-        action_var = self.action_var.expand_as(action_mean)
-        cov_mat = torch.diag_embed(action_var).to(device)
+        cov_mat = self._covariance_matrix(action_mean)
         dist = MultivariateNormal(action_mean, cov_mat)
 
         # For Single Action Environments.
         if self.action_dim == 1:
             action = action.reshape(-1, self.action_dim)
 
-        if self.action_distribution == TANH_SQUASHED_GAUSSIAN:
-            pre_tanh_action = self._unsquash_action(action)
-            action_logprobs = self._squashed_logprob(dist, pre_tanh_action)
-            # Không có entropy đóng cho tanh-Normal; -log pi(a|s) là ước lượng
-            # Monte Carlo nhất quán trên chính các action trong rollout.
-            dist_entropy = -action_logprobs
-        else:
-            action_logprobs = dist.log_prob(action)
-            dist_entropy = dist.entropy()
+        action_logprobs = dist.log_prob(action)
+        dist_entropy = dist.entropy()
         state_values = self.critic(state)  # state đã được norm ở đầu evaluate()
 
         return action_logprobs, state_values, dist_entropy
@@ -276,6 +237,7 @@ class PPO:
         action_distribution=CLIPPED_GAUSSIAN,
         gae_lambda=0.95,
         target_kl=None,
+        action_correlation=0.0,
     ):
 
         self.action_std = action_std_init
@@ -288,6 +250,7 @@ class PPO:
             raise ValueError("target_kl phải lớn hơn 0 hoặc None")
         self.gae_lambda = float(gae_lambda)
         self.target_kl = None if target_kl is None else float(target_kl)
+        self.action_correlation = float(action_correlation)
         if action_distribution not in SUPPORTED_ACTION_DISTRIBUTIONS:
             raise ValueError(
                 f"action_distribution không hỗ trợ: {action_distribution!r}"
@@ -309,12 +272,17 @@ class PPO:
             self.action_low,
             self.action_high,
             self.action_distribution,
+            self.action_correlation,
         ).to(device)
-        self.optimizer = torch.optim.Adam([
-                        {'params': self.policy.state_norm.parameters(), 'lr': lr_actor},
-                        {'params': self.policy.actor.parameters(), 'lr': lr_actor},
-                        {'params': self.policy.critic.parameters(), 'lr': lr_critic}
-                    ])
+        parameter_groups = [
+            {'params': self.policy.actor.parameters(), 'lr': lr_actor},
+            {'params': self.policy.critic.parameters(), 'lr': lr_critic},
+        ]
+        if isinstance(self.policy.state_norm, nn.LayerNorm):
+            parameter_groups.insert(
+                0, {'params': self.policy.state_norm.parameters(), 'lr': lr_actor}
+            )
+        self.optimizer = torch.optim.Adam(parameter_groups)
 
         self.policy_old = ActorCritic(
             state_dim,
@@ -323,6 +291,7 @@ class PPO:
             self.action_low,
             self.action_high,
             self.action_distribution,
+            self.action_correlation,
         ).to(device)
         self.policy_old.load_state_dict(self.policy.state_dict())
 

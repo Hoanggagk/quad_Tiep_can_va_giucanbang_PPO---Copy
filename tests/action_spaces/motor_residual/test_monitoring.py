@@ -44,6 +44,12 @@ class TestTrainingMonitor(unittest.TestCase):
             position_rmse_m=0.2,
             attitude_rmse_rad=0.1,
             action_std=0.35,
+            position_error_m=0.15,
+            velocity_norm_mps=0.1,
+            attitude_error_rad=0.05,
+            angular_velocity_norm_radps=0.1,
+            hold_progress_percent=50.0,
+            termination_reason="timeout",
         )
 
     def test_snapshot_contains_progress_rolling_metrics_and_eta(self) -> None:
@@ -59,6 +65,8 @@ class TestTrainingMonitor(unittest.TestCase):
         self.assertEqual(status["rolling"]["survival_fraction"], 0.5)
         self.assertEqual(status["timesteps_per_second"], 10.0)
         self.assertEqual(status["eta_seconds"], 80.0)
+        self.assertEqual(status["hold_progress_percent"], 50.0)
+        self.assertEqual(status["termination_reason"], "timeout")
         self.assertEqual(csv_metrics["reward_mean_window"], "3")
 
     def test_console_reports_first_episode_and_configured_interval(self) -> None:

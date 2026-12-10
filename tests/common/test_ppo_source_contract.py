@@ -43,13 +43,14 @@ class TestPPOActionBoundsSourceContract(unittest.TestCase):
     def test_ppo_appends_distribution_after_configurable_bounds(self) -> None:
         arguments = self.get_init_argument_names("PPO")
         self.assertEqual(
-            arguments[-5:],
+            arguments[-6:],
             [
                 "action_low",
                 "action_high",
                 "action_distribution",
                 "gae_lambda",
                 "target_kl",
+                "action_correlation",
             ],
         )
 

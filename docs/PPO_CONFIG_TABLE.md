@@ -259,7 +259,7 @@ resume hoặc triển khai policy:
 | 9–11 | `roll_rate_radps`, `pitch_rate_radps`, `yaw_rate_radps` | Vận tốc góc, đơn vị rad/s |
 | 12 | `distance_to_goal_m` | Khoảng cách Euclid tới mục tiêu, đơn vị m |
 
-`LayerNorm(13)` được áp dụng trước Actor và Critic. State không chứa motor
+Actor và critic nhận trực tiếp vector 13D. State không chứa motor
 signal hoặc vector `[dx,dy,dz]`; vì vậy curriculum mặc định giữ goal cố định
 tại `[0,0,-2]` và tạo bài toán reaching bằng cách thay đổi trạng thái khởi tạo.
 Nếu cần goal thay đổi theo episode, phải bổ sung lại vector hướng tới goal và
@@ -284,133 +284,111 @@ tính lệnh cho động cơ thứ `i` như sau:
 
 ```text
 h = hover_control_signal + hover_signal_bias
+s = 0.05
 
-nếu a_i < 0: control_signal_i = h * (1 + a_i)
-nếu a_i ≥ 0: control_signal_i = h + a_i * (1 - h)
+control_signal_i = h + s * a_i
 
 rpm_i = max_rpm * sqrt(control_signal_i)
 ```
 
-Ánh xạ hover-centered sử dụng toàn bộ miền `control_signal ∈ [0, 1]` của rotor
-ProjectAirSim: `a_i=-1` dừng rotor, `a_i=0` là operating point hover và
-`a_i=1` là `max_rpm`. Environment không clip action; giá trị ngoài `[-1,1]`
-được xem là lỗi. Policy motor dùng `tanh-squashed Gaussian` để action sinh ra
-luôn nằm trong miền hợp lệ. Cần hiệu chuẩn lại khi đổi model động cơ, khối
+Ánh xạ residual đối xứng quanh hover: hai action `±a` tạo hai thay đổi control
+signal có cùng độ lớn, và `a_i=0` là operating point hover. Environment không
+clip action; giá trị ngoài `[-1,1]`
+được xem là lỗi. Trainer clip mẫu Gaussian trước khi gọi môi trường, còn
+PPO giữ mẫu thô để tính log-probability. Cần hiệu chuẩn lại khi đổi model động cơ, khối
 lượng, thrust model hoặc scene vật lý.
 
 ### 10.4. Siêu tham số PPO mặc định
 
 | Tham số | Giá trị | Ý nghĩa |
 |---|---:|---|
-| `ACTION_STD_INIT` | 0.10 | Exploration ban đầu bảo thủ quanh operating point hover |
-| `ACTION_STD_DECAY_RATE` | 0.005 | Giảm chậm để duy trì exploration lâu hơn |
-| `ACTION_STD_DECAY_FREQ_EPISODES` | 100 episode | Giãn chu kỳ giảm độ lệch chuẩn |
-| `MIN_ACTION_STD` | 0.03 | Cho phép policy hội tụ tới residual nhỏ |
-| `MAX_TRAINING_TIMESTEPS` | 1,000,000 | Giữ 10,000 giây mô phỏng như profile 50 Hz cũ |
-| `STEPS_PER_EPISODE` | 1,000 | Horizon tối đa của một episode |
-| `UPDATE_TIMESTEP` | 4,000 | Giữ 40 giây mô phỏng giữa hai PPO update |
-| `K_EPOCHS` | 10 | Giới hạn số lần tối ưu trên một rollout batch |
-| `EPS_CLIP` | 0.1 | Clipped objective bảo thủ hơn cho motor-level control |
-| `GAMMA` | 0.995 | Giữ discount horizon theo thời gian vật lý ở 100 Hz |
-| `LR_ACTOR` | 3×10⁻⁵ | Hạn chế policy mean dịch chuyển quá nhanh khi std nhỏ |
+| `ACTION_STD_INIT` | 0.6 | Độ lệch chuẩn ban đầu của mẫu Gaussian |
+| `ACTION_CORRELATION` | 0.20 | Tương quan giữa các cặp trong mẫu Gaussian thô |
+| `ACTION_STD_DECAY_RATE` | 0.10 | Mức giảm độ lệch chuẩn mỗi chu kỳ |
+| `ACTION_STD_DECAY_FREQ_TIMESTEPS` | 250.000 timestep | Cùng đơn vị và chu kỳ với `train_hover.py`; không phụ thuộc độ dài episode |
+| `MIN_ACTION_STD` | 0.1 | Cận dưới của độ lệch chuẩn exploration |
+| `CONTROL_FREQUENCY_HZ` | 50 | Tần số điều khiển, tương ứng 20 ms mỗi bước |
+| `MAX_TRAINING_TIMESTEPS` | 1,000,000 | Tương đương 20,000 giây mô phỏng của các bước điều khiển |
+| `STEPS_PER_EPISODE` | 750 | Tối đa 15 giây mô phỏng mỗi episode |
+| `UPDATE_TIMESTEP` | 2,000 | Tương đương 40 giây mô phỏng giữa hai PPO update định kỳ |
+| `K_EPOCHS` | 80 | Giới hạn số lần tối ưu trên một rollout batch |
+| `EPS_CLIP` | 0.2 | Biên clip của probability ratio trong PPO objective |
+| `GAMMA` | 0.995 | Hệ số chiết khấu theo transition |
+| `LR_ACTOR` | 3×10⁻⁴ | Learning rate của actor |
 | `LR_CRITIC` | 3×10⁻⁴ | Giảm độ mạnh của value update |
-| `GAE_LAMBDA` | 0.975 | Giữ GAE horizon theo thời gian vật lý ở 100 Hz |
-| `TARGET_KL` | 0.01 | Early-stop epoch nếu approximate KL vượt ngưỡng |
-| `SAVE_MODEL_FREQ` | 100,000 timestep | Giữ chu kỳ 1,000 giây mô phỏng/checkpoint |
+| `GAE_LAMBDA` | 0.975 | Hệ số GAE theo transition |
+| `TARGET_KL` | `None` | Hoàn thành đủ 80 epoch mỗi update |
+| `SAVE_MODEL_FREQ` | 100,000 timestep | Tương đương 2,000 giây mô phỏng giữa các checkpoint định kỳ |
 
-Với `CONTROL_FREQUENCY_HZ = 100`, ta có `dt = 0.01 s`; horizon 1,000 bước tương
-đương tối đa 10 giây mô phỏng. Một PPO update nhận tối đa khoảng bốn episode
-đủ horizon, nhưng số episode thực tế có thể lớn hơn do termination sớm.
+Một rollout định kỳ gồm 2.000 bước. Với giới hạn 750 bước mỗi episode,
+rollout có thể chứa transition từ nhiều episode.
 
 ### 10.5. Kiến trúc Actor-Critic
 
 ```text
-State 13D → LayerNorm
-  ├─ Actor mean: 13 → 64 → Tanh → 64 → Tanh → 4 (latent mean)
-  │             z ~ Normal(mean, std), action = tanh(z)
+State 13D
+  ├─ Actor mean: 13 → 64 → Tanh → 64 → Tanh → 4 → Tanh
+  │             a_raw ~ Normal(mean, covariance), action = clip(a_raw, -1, 1)
   └─ Critic: 13 → 64 → Tanh → 64 → Tanh → 1
 ```
 
-Actor motor sử dụng `tanh-squashed Gaussian` có hiệu chỉnh Jacobian trong
-`log_prob`, nên action nằm trong `(-1,1)^4` mà không cần clamp. Cấu hình
-`velocity_ned` vẫn giữ distribution cũ để bảo toàn checkpoint và hành vi hiện
-tại của pipeline vận tốc.
+Actor motor sử dụng `mean_tanh_gaussian` và tính `log_prob` Gaussian trên
+mẫu thô. Đánh giá xác định trả trực tiếp mean. Bảng siêu tham số phía trên
+áp dụng cho trainer ProjectAirSim.
 
 ### 10.6. Reward function của `motor_residual` (4 action động cơ)
 
-> Phần này **chỉ áp dụng cho
-> `drone_control.action_spaces.motor_residual.train`**. Từ `REWARD_VERSION = 3`,
-> các reward liên tục được chuẩn hóa theo control period để 50 Hz và 100 Hz có
-> cùng mức tích lũy trên một giây mô phỏng.
+PyBullet và ProjectAirSim dùng chung reward version 8, dựa trên PPO-4R ở Mục
+2.3.3 của bài báo và bổ sung yaw vào Attitude. Reward mỗi bước là tổng của
+bốn thành phần.
 
-Ký hiệu $d_t=\lVert\mathbf{p}_t-\mathbf{g}\rVert_2$,
-$\phi_t,\theta_t$ là roll, pitch và $s_t=dt/0.02$. Ở 100 Hz,
-$s_t=0.5$. Các thành phần reward theo từng bước là:
+| Thành phần | Công thức mỗi bước |
+|---|---|
+| Position | $\max(0,1-d_t/0.5)$ |
+| Approach | $2(d_{t-1}-d_t)$ |
+| Survival | 0,10 khi bước thực thi an toàn, 0 khi kết thúc do lỗi |
+| Attitude | $-0.15(\lvert\phi_t\rvert+\lvert\theta_t\rvert+\lvert e_{\psi,t}\rvert)$ |
 
-$$
-r_{pos,t}=s_t\max\left(0,1-\frac{d_t}{3}\right),
-$$
-
-$$
-r_{approach,t}=
-\begin{cases}
-2(d_{t-1}-d_t), & \text{khi đã có state trước đó},\\
-0, & \text{ở bước đầu tiên}.
-\end{cases}
-$$
-
-$$
-r_{att,t}=-0.1s_t(|\phi_t|+|\theta_t|),
-\qquad r_{vel,t}=0,
-\qquad r_{alive,t}=0.01s_t.
-$$
-
-`SuccessTracker` dùng chung quyết định hover và success:
-
-$$
-r_{hover,t}=0.5s_t\,\mathbb{1}[\text{sustaining}_t],
-\qquad
-r_{success,t}=5\,\mathbb{1}[\text{success\_event}_t].
-$$
-
-Nếu `crashed` là true, reward trả về đúng $-2$. Ngược lại:
-
-$$
-R_t=r_{pos,t}+r_{approach,t}+r_{vel,t}+r_{att,t}
-    +r_{alive,t}+r_{hover,t}+r_{success,t}.
-$$
-
-`approach`, `success_bonus` và crash penalty là các sự kiện nên không scale
-theo `dt`. Reward không còn các penalty `yaw`,
-`angular_rate`, `motor_effort`, `motor_smoothness` hay `saturation`. Các trường
-`position_error_m`, `velocity_norm_mps`, `angular_rate_norm_radps` và
-`saturation_fraction` vẫn được ghi trong `reward_terms` để giám sát; chúng
-không được cộng vào $R_t$.
+$e_{\psi,t}$ là sai số yaw so với hướng mục tiêu, quy về $[-\pi,\pi]$.
+$d_t$ là khoảng cách Euclid tới mục tiêu. Ở bước đầu, $d_{t-1}$ là khoảng cách
+sau reset. Công thức được áp dụng theo bước tại 50 Hz. Xem
+[hàm phần thưởng PPO](PPO_REWARD_FUNCTION.md#4-reward-của-motor_residual) để biết
+nguồn các hệ số và ý nghĩa của các trường trong `reward_terms`.
 
 ### 10.7. Termination và curriculum
 
 Episode kết thúc sớm khi xảy ra một trong các điều kiện:
 
+- reach-and-hold success sau 2 giây giữ liên tục;
 - collision;
 - `|roll|` hoặc `|pitch|` vượt giới hạn attitude của environment;
 - chạm gần mặt đất (`z > -0.2 m` trong hệ NED);
 - khoảng cách tới mục tiêu lớn hơn `5 m`;
 - chuẩn vận tốc lớn hơn `5 m/s`.
 
-Curriculum mặc định tiến qua tám stage:
+Episode hết ngân sách 15 giây được phân loại riêng là `timeout`, không phải
+crash hoặc success.
+
+Curriculum reach-and-hold dùng một policy và bốn stage:
 
 ```text
-attitude_hover → random_attitude → random_position_velocity
-→ altitude_change → takeoff → target_reaching → disturbance
-→ domain_randomization
+takeoff → short_reaching → attitude_hover → robust_takeoff
 ```
 
-Mọi stage mặc định dùng cùng goal `[0,0,-2]`. Các stage vẫn tăng độ khó bằng
-initial position, attitude, velocity, disturbance và domain randomization.
+Mọi stage dùng goal `[0,0,-2]`. Stage `takeoff` bắt đầu chính xác tại
+`[0,0,-0.5]` và không có nhiễu hoặc domain randomization. `short_reaching`
+bắt đầu cách goal một khoảng nhỏ; `attitude_hover` bắt đầu tại goal;
+`robust_takeoff` mới thêm nhiễu nhỏ và domain randomization.
+Success yêu cầu đồng thời đạt tolerance vị trí, vận tốc tuyến tính, roll/pitch,
+angular velocity và yaw liên tục trong 2 giây.
 
-Stage chỉ được nâng khi đủ số episode đánh giá và đồng thời đạt các ngưỡng về
-survival rate, reach/sustained success rate, position RMSE và attitude RMSE. Khi resume, stage hiện tại được
-khôi phục từ metadata của checkpoint.
+Trainer xét chuyển stage sau ít nhất 10 episode với survival ≥ 80%,
+success ≥ 70%, attitude RMSE roll/pitch ≤ 15° và position RMSE ≤ 1,10 m
+ở `takeoff` hoặc ≤ 0,35 m ở các stage sau. Riêng `takeoff`, curriculum
+tính thành công khi giữ vị trí `< 0.20 m`, norm roll/pitch `< 10°` và
+sai số yaw `< 30°` trong 2 giây. Tiêu chí kết thúc episode vẫn dùng tracker
+chính thức. Resume bắt đầu ở stage lưu trong checkpoint.
+[Cấu hình curriculum](../drone_control/action_spaces/motor_residual/docs/CURRICULUM.md)
 
 ### 10.8. Logging, checkpoint và tương thích
 
@@ -423,24 +401,25 @@ Mỗi lần chạy tạo `run_id` riêng:
 | Checkpoint | `checkpoints_motor/<run_id>/*.pth` |
 | Metadata checkpoint | file `*.pth.json` nằm cạnh checkpoint |
 
-Metadata schema v5 ghi lại `state_dim`, `action_dim`, action bounds, actuator order,
-observation schema/layout, task contract v1, reward version, PPO/GAE config,
-action-std schedule, calibration RPM, tần số điều khiển và curriculum.
+Metadata schema v9 ghi lại `state_dim`, `action_dim`, action bounds, actuator order,
+observation schema/layout, task contract v2, reward version, PPO/GAE config,
+action-std schedule/correlation, calibration RPM, tần số điều khiển và curriculum.
 Resume chỉ được chấp nhận khi sidecar tồn tại và tối thiểu khớp:
 
 ```text
 policy_type = motor_level_ppo
-schema_version = 5
+schema_version = 9
 state_dim = 13
 action_dim = 4
 observation_schema_version = 3
+reward_version = 8
 actuator_order = [FL, FR, RL, RR]
-action_mapping = hover_centered_full_signal
-action_mapping_version = 2
-policy_distribution = tanh_squashed_gaussian
+action_mapping = hover_centered_symmetric_signal_residual
+action_mapping_version = 5
+policy_distribution = mean_tanh_gaussian
 ```
 
-Checkpoint motor tạo trước mapping version 2 không được resume vì cùng một
+Checkpoint motor tạo trước mapping version 5 không được resume vì cùng một
 action nay tạo control signal khác. Luôn lưu file `.pth` cùng file `.pth.json`;
 không đổi tên hoặc tráo sidecar giữa các run.
 

@@ -233,10 +233,10 @@
         "rpy-deg": "0 0 0"
       },
       "rotor-settings": {
-        "turning-direction": "clock-wise",
+        "turning-direction": "counter-clock-wise",
         "normal-vector": "0.0 0.0 -1.0",
-        "coeff-of-thrust": 0.109919,
-        "coeff-of-torque": 0.040164,
+        "coeff-of-thrust": 0.101830,
+        "coeff-of-torque": 0.282772,
         "max-rpm": 6396.667,
         "propeller-diameter": 0.2286,
         "smoothing-tc": 0.005
@@ -253,10 +253,10 @@
         "rpy-deg": "0 0 0"
       },
       "rotor-settings": {
-        "turning-direction": "counter-clock-wise",
+        "turning-direction": "clock-wise",
         "normal-vector": "0.0 0.0 -1.0",
-        "coeff-of-thrust": 0.109919,
-        "coeff-of-torque": 0.040164,
+        "coeff-of-thrust": 0.101830,
+        "coeff-of-torque": 0.282772,
         "max-rpm": 6396.667,
         "propeller-diameter": 0.2286,
         "smoothing-tc": 0.005
@@ -273,10 +273,10 @@
         "rpy-deg": "0 0 0"
       },
       "rotor-settings": {
-        "turning-direction": "counter-clock-wise",
+        "turning-direction": "clock-wise",
         "normal-vector": "0.0 0.0 -1.0",
-        "coeff-of-thrust": 0.109919,
-        "coeff-of-torque": 0.040164,
+        "coeff-of-thrust": 0.101830,
+        "coeff-of-torque": 0.282772,
         "max-rpm": 6396.667,
         "propeller-diameter": 0.2286,
         "smoothing-tc": 0.005
@@ -293,10 +293,10 @@
         "rpy-deg": "0 0 0"
       },
       "rotor-settings": {
-        "turning-direction": "clock-wise",
+        "turning-direction": "counter-clock-wise",
         "normal-vector": "0.0 0.0 -1.0",
-        "coeff-of-thrust": 0.109919,
-        "coeff-of-torque": 0.040164,
+        "coeff-of-thrust": 0.101830,
+        "coeff-of-torque": 0.282772,
         "max-rpm": 6396.667,
         "propeller-diameter": 0.2286,
         "smoothing-tc": 0.005

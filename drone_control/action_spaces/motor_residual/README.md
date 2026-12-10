@@ -1,9 +1,11 @@
 # Residual motor action space
 
 Policy sinh bốn residual action chuẩn hóa trong `[-1, 1]^4`. Environment ánh
-xạ hover-centered sang toàn miền control signal `[0, 1]^4` của ProjectAirSim:
-`-1` dừng rotor, `0` là operating point hover và `1` là maximum signal. Điểm
-hover được hiệu chuẩn trong `config/motor_control.json`.
+xạ tuyến tính đối xứng quanh hover với biên độ
+`s = min(hover_signal, 1-hover_signal)`: `signal = hover_signal + s*action`.
+Vì vậy action `0` đúng operating point hover và residual dương/âm cùng độ lớn
+tạo thay đổi control signal bằng nhau. Điểm hover được hiệu chuẩn trong
+`config/motor_control.json`.
 
 Xem bảng cấu hình đầy đủ về state/action, siêu tham số PPO, reward, curriculum
 và checkpoint tại [`docs/PPO_CONFIG_TABLE.md`](../../../docs/PPO_CONFIG_TABLE.md#10-cấu-hình-ppo-cho-không-gian-hành-động-4-động-cơ).

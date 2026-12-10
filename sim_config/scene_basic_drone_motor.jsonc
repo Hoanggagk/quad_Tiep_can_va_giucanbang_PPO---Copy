@@ -14,9 +14,9 @@
   ],
   "clock": {
     "type": "steppable",
-    "step-ns": 5000000,
-    "real-time-update-rate": 500000,
-    "pause-on-start": false
+    "step-ns": 4000000,
+    "real-time-update-rate": 300000,
+    "pause-on-start": true
   },
   "home-geo-point": {
     "latitude": 47.641468,

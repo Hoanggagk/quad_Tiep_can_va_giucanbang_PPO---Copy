@@ -8,7 +8,7 @@ nhau. Mỗi lần huấn luyện chỉ sử dụng reward của environment đư
 | Cấu hình | Không gian hành động | Hàm reward trong source | Reward version |
 |---|---|---|---:|
 | `velocity_ned` | 3 velocity setpoint NED | `DroneHoveringEnv.get_reward()` | 2 |
-| `motor_residual` | 4 lệnh residual motor `[FL, FR, RL, RR]` | `DroneMotorHoverEnv.calculate_reward()` | 3 |
+| `motor_residual` | 4 lệnh residual motor `[FL, FR, RL, RR]` | `motor_residual/reward.py` | 6 |
 
 Hai reward function **không được cộng với nhau**. PPO chỉ nhận scalar reward
 $R_t$ từ environment và tối ưu discounted return:
@@ -136,48 +136,51 @@ không tạo một reward $-2$ thông thường.
 
 ## 4. Reward của `motor_residual`
 
-Từ `REWARD_VERSION = 3`, đặt $s_t=dt/0.02$. Với profile 100 Hz hiện tại,
-$dt=0.01$ s và $s_t=0.5$. Các reward liên tục được chuẩn hóa theo control
-period:
+Reward version 8 dựa trên công thức PPO-4R ở Mục 2.3.3, phương trình (6)–(10)
+của bài báo, với yaw được bổ sung vào thành phần Attitude.
+PyBullet và ProjectAirSim cùng dùng
+[`reward.py`](../drone_control/action_spaces/motor_residual/reward.py).
 
 $$
-r_{pos,t}=s_t\max\left(0,1-\frac{d_t}{3}\right),
-\qquad
-r_{approach,t}=2(d_{t-1}-d_t),
+\begin{aligned}
+r_{\mathrm{position},t}&=\max(0,1-d_t/0.5),\\
+r_{\mathrm{approach},t}&=2(d_{t-1}-d_t),\\
+r_{\mathrm{survival},t}&=0.1\,\mathbb{1}[\text{bước không gặp lỗi kết thúc episode}],\\
+r_{\mathrm{attitude},t}&=-0.15(|\phi_t|+|\theta_t|+|e_{\psi,t}|),\\
+R_t&=r_{\mathrm{position},t}+r_{\mathrm{approach},t}
+     +r_{\mathrm{survival},t}+r_{\mathrm{attitude},t}.
+\end{aligned}
 $$
 
-$$
-r_{vel,t}=0,
-\qquad
-r_{att,t}=-0.1s_t(|\phi_t|+|\theta_t|),
-\qquad
-r_{alive,t}=0.01s_t.
-$$
+Bán kính reward vị trí là 0,5 m. Cấu hình motor dùng hệ số approach 2,0
+và hệ số attitude 0,15. Bài báo ghi giá trị survival là 0,1 mỗi bước.
+Roll, pitch và sai số yaw dùng radian. Sai số $e_{\psi,t}$ là hiệu giữa yaw
+hiện tại và yaw mục tiêu, quy về khoảng $[-\pi,\pi]$. Công thức áp dụng trực tiếp
+ở mỗi control step, với $d_{t-1}$ lấy từ trạng thái sau reset ở bước đầu
+episode. Khoảng cách và attitude dùng trạng thái trước khi thêm sensor noise
+vào observation.
 
-Ở bước đầu tiên, `approach = 0`. `hover_bonus = 0.5s_t` khi
-`SuccessTracker.sustaining`; `success_bonus = 5.0` chỉ xuất hiện một lần tại
-`success_event`. Nếu environment đã đánh dấu `crashed`, hàm trả đúng $-2$.
-`approach`, `success_bonus` và crash penalty không scale theo `dt` vì chúng là
-thay đổi trạng thái hoặc sự kiện, không phải reward rate liên tục.
+Bước kết thúc do lỗi có survival bằng 0 và vẫn tính position, approach và
+attitude. Bước cuối hoàn thành nhiệm vụ hoặc hết thời gian vẫn nhận survival
+nếu không có lỗi. Các điều kiện success, failure và timeout do environment
+quyết định.
 
-Các penalty motor cũ (`motor_effort`, `motor_smoothness`, `saturation`) cùng
-penalty yaw và angular rate đã được bỏ khỏi tổng reward. Environment vẫn log
-`position_error_m`, `velocity_norm_mps`, `angular_rate_norm_radps` và
-`saturation_fraction` để đánh giá hành vi motor độc lập với shaping.
+`reward_terms` ghi bốn thành phần, `total` và các chẩn đoán
+`position_error_m`, `velocity_norm_mps`, `angular_rate_norm_radps`,
+`attitude_error_rad`, `saturation_fraction`. Các trường chẩn đoán phục vụ
+logging và đánh giá.
 
 ## 5. So sánh hai reward function
 
 | Đặc điểm | `velocity_ned` | `motor_residual` |
 |---|---|---|
 | Mức điều khiển | Velocity setpoint | Control signal của từng rotor |
-| Position shaping | Tuyến tính có chặn tại 0 | Nhân `dt/0.02` |
-| Approach reward | Có | Có |
-| Velocity penalty | Không | Không |
-| Motor effort/smoothness | Không | Không; chỉ log saturation fraction |
-| Hover bonus | Theo `SuccessTracker.sustaining` | Nhân `dt/0.02` |
-| Success bonus | 5.0, chỉ một lần | 5.0, chỉ một lần |
-| Crash handling | Trả ngay $-2$ | Trả ngay $-2$ |
-| Scale theo control period | Không | Có cho các reward liên tục |
+| Position shaping | Tuyến tính có chặn tại 0 | Tuyến tính có chặn tại 0 |
+| Approach reward | Chênh lệch khoảng cách | Chênh lệch khoảng cách, bắt đầu từ trạng thái sau reset |
+| Survival | 0,01 mỗi bước hợp lệ | 0,10 mỗi bước hợp lệ |
+| Attitude | Phạt roll và pitch | Phạt roll, pitch và sai số yaw |
+| Hover/success bonus | Theo `SuccessTracker` | — |
+| Bước kết thúc do lỗi | Trả $-2$ | Survival bằng 0, giữ ba thành phần còn lại |
 
 ## 6. Nguồn chuẩn và quy tắc cập nhật
 
@@ -185,6 +188,7 @@ Source code là nguồn chuẩn cuối cùng:
 
 - `drone_control/action_spaces/velocity_ned/env.py`;
 - `drone_control/action_spaces/motor_residual/env.py`;
+- `drone_control/action_spaces/motor_residual/reward.py` cho công thức PPO-4R dùng chung;
 - `drone_control/task_contract.py`;
 - `drone_control/action_spaces/motor_residual/train.py` đối với reward version
   trong checkpoint metadata.

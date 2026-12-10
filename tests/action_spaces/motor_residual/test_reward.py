@@ -1,3 +1,4 @@
+from dataclasses import replace
 import math
 import unittest
 
@@ -43,52 +44,72 @@ class TestMotorReward(unittest.TestCase):
         previous = self.hover_signal if previous is None else np.asarray(previous)
         return self.env.calculate_reward(current, previous)
 
-    def test_stable_hover_has_positive_reward_and_no_penalties(self) -> None:
-        self.env._update_task_status()
+    def test_stable_hover_earns_position_and_survival_reward(self) -> None:
         total, terms = self.reward()
-        self.assertGreater(total, 1.0)
-        self.assertGreater(terms["position"], 0.0)
-        self.assertGreater(terms["hover_bonus"], 0.0)
-        for name in ("approach", "velocity", "attitude", "success_bonus", "crash"):
-            self.assertAlmostEqual(terms[name], 0.0)
+        self.assertAlmostEqual(total, 1.10)
+        self.assertEqual(terms["position"], 1.0)
+        self.assertEqual(terms["survival"], 0.10)
+        self.assertEqual(terms["approach"], 0.0)
+        self.assertEqual(terms["attitude"], 0.0)
 
-    def test_tilted_state_has_attitude_penalty_and_lower_reward(self) -> None:
+    def test_roll_pitch_and_yaw_contribute_to_attitude_penalty(self) -> None:
         hover_total, _ = self.reward()
-        self.set_state(roll=math.radians(30.0), pitch=math.radians(-20.0))
+        self.set_state(
+            roll=math.radians(30.0), pitch=math.radians(-20.0), yaw=math.radians(-15.0)
+        )
         tilted_total, terms = self.reward()
-        self.assertLess(terms["attitude"], 0.0)
+        self.assertAlmostEqual(terms["attitude"], -0.15 * math.radians(65.0))
         self.assertLess(tilted_total, hover_total)
 
-    def test_velocity_is_not_directly_penalized_like_velocity_ned(self) -> None:
-        self.set_state(velocity=(1.0, 0.0, 0.0), angular_rate=(0.0, 1.0, 0.0))
+    def test_yaw_penalty_uses_shortest_error_to_target(self) -> None:
+        self.env.task_contract = replace(
+            self.env.task_contract, yaw_target_rad=math.radians(179.0)
+        )
+        self.set_state(yaw=math.radians(-179.0))
         _, terms = self.reward()
-        self.assertEqual(terms["velocity"], 0.0)
+        self.assertAlmostEqual(terms["attitude"], -0.15 * math.radians(2.0))
+
+    def test_velocity_and_angular_rate_do_not_affect_reward(self) -> None:
+        hover_total, _ = self.reward()
+        self.set_state(velocity=(1.0, 0.0, 0.0), angular_rate=(0.0, 1.0, 0.0))
+        total, terms = self.reward()
+        self.assertEqual(total, hover_total)
+        self.assertAlmostEqual(terms["velocity_norm_mps"], 1.0)
         self.assertAlmostEqual(terms["angular_rate_norm_radps"], 1.0)
 
     def test_approach_to_goal_is_rewarded(self) -> None:
-        self.env.prev_state = np.array([1.0, 0.0, -2.0])
+        self.env._previous_position_error_m = 1.0
         self.set_state(x=0.5)
         _, terms = self.reward()
         self.assertAlmostEqual(terms["approach"], 1.0)
 
-    def test_success_bonus_is_emitted_once(self) -> None:
+    def test_position_reward_clips_at_radius_but_approach_remains_signed(self) -> None:
+        self.env._previous_position_error_m = 0.25
+        self.set_state(x=0.5)
+        total, terms = self.reward()
+        self.assertEqual(terms["position"], 0.0)
+        self.assertEqual(terms["approach"], -0.5)
+        self.assertAlmostEqual(total, -0.4)
+
+        self.set_state(x=0.75)
+        _, terms = self.reward()
+        self.assertEqual(terms["position"], 0.0)
+
+    def test_success_event_preserves_four_term_reward(self) -> None:
         for _ in range(self.env.success_tracker.required_steps):
             self.env._update_task_status()
-        _, terms = self.reward()
-        self.assertEqual(terms["success_bonus"], 5.0)
+        self.assertTrue(self.env.last_task_status.success_event)
+        total, _ = self.reward()
+        self.assertAlmostEqual(total, 1.10)
 
-        self.env._update_task_status()
-        _, terms = self.reward()
-        self.assertEqual(terms["success_bonus"], 0.0)
-
-    def test_ground_touch_applies_strong_crash_penalty(self) -> None:
+    def test_ground_touch_removes_survival_reward(self) -> None:
         self.set_state(z=-0.1)
         self.env._check_termination()
         total, terms = self.reward()
         self.assertTrue(self.env.crashed)
         self.assertEqual(self.env.termination_reason, "ground_touch")
-        self.assertEqual(total, -2.0)
-        self.assertEqual(terms["crash"], -2.0)
+        self.assertEqual(terms["survival"], 0.0)
+        self.assertEqual(total, 0.0)
 
     def test_motor_saturation_is_logged_but_not_penalized(self) -> None:
         hover_total, _ = self.reward()
@@ -102,16 +123,13 @@ class TestMotorReward(unittest.TestCase):
         expected = {
             "position",
             "approach",
-            "alive",
-            "velocity",
+            "survival",
             "attitude",
-            "hover_bonus",
-            "success_bonus",
-            "crash",
             "total",
             "position_error_m",
             "velocity_norm_mps",
             "angular_rate_norm_radps",
+            "attitude_error_rad",
             "saturation_fraction",
         }
         self.assertEqual(set(terms), expected)
@@ -125,7 +143,7 @@ class TestMotorReward(unittest.TestCase):
         self.assertTrue(self.env.done)
         self.assertEqual(self.env.termination_reason, "attitude_limit")
 
-    def test_continuous_reward_terms_are_scaled_to_control_period(self) -> None:
+    def test_per_step_reward_does_not_scale_with_control_period(self) -> None:
         total_50hz, _ = self.reward()
         env_100hz = DroneMotorHoverEnv(connect=False, dt=0.01)
         try:
@@ -134,12 +152,8 @@ class TestMotorReward(unittest.TestCase):
             env_100hz.angular_velocity = self.env.angular_velocity.copy()
             signal = np.full(4, env_100hz.hover_control_signal)
             total_100hz, terms = env_100hz.calculate_reward(signal, signal)
-            self.assertAlmostEqual(total_100hz, total_50hz * 0.5, places=6)
-
-            env_100hz.prev_state = np.array([1.0, 0.0, -2.0])
-            env_100hz.actor_pose[0] = 0.5
-            _, terms = env_100hz.calculate_reward(signal, signal)
-            self.assertAlmostEqual(terms["approach"], 1.0)
+            self.assertAlmostEqual(total_100hz, total_50hz)
+            self.assertAlmostEqual(terms["survival"], 0.10)
         finally:
             env_100hz.close()
 

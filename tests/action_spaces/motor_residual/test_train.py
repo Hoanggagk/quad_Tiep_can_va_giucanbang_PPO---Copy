@@ -1,8 +1,11 @@
+import csv
 import json
+import math
 import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
+from unittest.mock import AsyncMock, Mock, patch
 
 from drone_control.action_spaces.motor_residual.curriculum import MotorCurriculum
 from drone_control.action_spaces.motor_residual.env import (
@@ -10,9 +13,10 @@ from drone_control.action_spaces.motor_residual.env import (
     DroneMotorHoverEnv,
 )
 from drone_control.action_spaces.motor_residual.train import (
-    ACTION_STD_DECAY_FREQ_EPISODES,
+    ACTION_STD_DECAY_FREQ_TIMESTEPS,
     ACTION_STD_DECAY_RATE,
     ACTION_STD_INIT,
+    ACTION_CORRELATION,
     ACTION_DIM,
     CHECKPOINT_SCHEMA_VERSION,
     CHECKPOINT_ROOT,
@@ -27,6 +31,7 @@ from drone_control.action_spaces.motor_residual.train import (
     LR_CRITIC,
     MAX_TRAINING_TIMESTEPS,
     MIN_ACTION_STD,
+    MOTOR_TASK_CONTRACT,
     OBSERVATION_LAYOUT,
     SAVE_MODEL_FREQ,
     STATE_DIM,
@@ -35,8 +40,10 @@ from drone_control.action_spaces.motor_residual.train import (
     UPDATE_TIMESTEP,
     build_checkpoint_metadata,
     make_run_id,
+    make_training_curriculum,
     metadata_path_for,
     save_checkpoint_with_metadata,
+    train,
     validate_resume_checkpoint,
 )
 
@@ -47,9 +54,23 @@ class FakeAgent:
 
 
 class TestMotorTrainingEntryPoint(unittest.TestCase):
+    def test_training_stage_thresholds_match_reference_profile(self) -> None:
+        stages = make_training_curriculum().stages
+        for stage, position_limit in zip(stages, (1.10, 0.35, 0.35, 0.35), strict=True):
+            self.assertEqual(stage.min_evaluation_episodes, 10)
+            self.assertEqual(stage.min_survival_rate, 0.80)
+            self.assertEqual(stage.min_success_rate, 0.70)
+            self.assertEqual(stage.max_position_rmse_m, position_limit)
+            self.assertEqual(stage.max_attitude_rmse_rad, math.radians(15.0))
+
     def setUp(self) -> None:
         self.curriculum = MotorCurriculum(seed=1)
-        self.env = DroneMotorHoverEnv(connect=False, curriculum=self.curriculum)
+        self.env = DroneMotorHoverEnv(
+            dt=CONTROL_DT,
+            connect=False,
+            curriculum=self.curriculum,
+            task_contract=MOTOR_TASK_CONTRACT,
+        )
 
     def tearDown(self) -> None:
         self.env.close()
@@ -57,10 +78,12 @@ class TestMotorTrainingEntryPoint(unittest.TestCase):
     def test_motor_dimensions_and_observation_layout(self) -> None:
         self.assertEqual(STATE_DIM, 13)
         self.assertEqual(ACTION_DIM, 4)
-        self.assertEqual(CONTROL_FREQUENCY_HZ, 100.0)
-        self.assertEqual(CONTROL_DT, 0.01)
-        self.assertEqual(STEPS_PER_EPISODE, 1_000)
-        self.assertEqual(STEPS_PER_EPISODE * CONTROL_DT, 10.0)
+        self.assertEqual(CONTROL_FREQUENCY_HZ, 50.0)
+        self.assertEqual(CONTROL_DT, 0.02)
+        self.assertEqual(STEPS_PER_EPISODE, 750)
+        self.assertEqual(self.env.MAX_STEPS_PER_EPISODE, STEPS_PER_EPISODE)
+        self.assertEqual(self.env.success_tracker.required_steps, 100)
+        self.assertEqual(STEPS_PER_EPISODE * CONTROL_DT, 15.0)
         self.assertEqual(len(OBSERVATION_LAYOUT), STATE_DIM)
         self.assertEqual(
             OBSERVATION_LAYOUT,
@@ -111,36 +134,52 @@ class TestMotorTrainingEntryPoint(unittest.TestCase):
         self.assertEqual(metadata["actuator_order"], list(ACTUATOR_ORDER))
         self.assertEqual(metadata["state_dim"], 13)
         self.assertEqual(metadata["action_dim"], 4)
-        self.assertEqual(metadata["schema_version"], 5)
+        self.assertEqual(metadata["control_frequency_hz"], 50.0)
+        self.assertEqual(metadata["control_dt_seconds"], 0.02)
+        self.assertEqual(metadata["task_contract"]["motor_episode_seconds"], 15.0)
+        self.assertEqual(metadata["schema_version"], 9)
+        self.assertEqual(metadata["reward_version"], 8)
+        self.assertEqual(metadata["reward_weights"]["position_radius_m"], 0.5)
         self.assertEqual(metadata["observation_schema_version"], 3)
-        self.assertEqual(metadata["action_mapping_version"], 2)
-        self.assertEqual(metadata["policy_distribution"], "tanh_squashed_gaussian")
+        self.assertEqual(metadata["action_mapping_version"], 5)
+        self.assertEqual(metadata["policy_distribution"], "mean_tanh_gaussian")
         self.assertTrue(metadata["source_id"].startswith("sha256:"))
 
     def test_motor_exploration_profile_is_recorded_in_metadata(self) -> None:
         metadata = build_checkpoint_metadata(
             self.env, self.curriculum, run_id="motor_test", episode=0, timestep=0
         )
-        self.assertEqual(CHECKPOINT_SCHEMA_VERSION, 5)
-        self.assertEqual(ACTION_STD_INIT, 0.10)
-        self.assertEqual(ACTION_STD_DECAY_RATE, 0.005)
-        self.assertEqual(ACTION_STD_DECAY_FREQ_EPISODES, 100)
-        self.assertEqual(MIN_ACTION_STD, 0.03)
+        self.assertEqual(CHECKPOINT_SCHEMA_VERSION, 9)
+        self.assertEqual(ACTION_CORRELATION, 0.20)
+        self.assertEqual(ACTION_STD_INIT, 0.6)
+        self.assertEqual(ACTION_STD_DECAY_RATE, 0.10)
+        self.assertEqual(ACTION_STD_DECAY_FREQ_TIMESTEPS, 250_000)
+        self.assertEqual(MIN_ACTION_STD, 0.1)
         self.assertEqual(MAX_TRAINING_TIMESTEPS, 1_000_000)
-        self.assertEqual(UPDATE_TIMESTEP, 4_000)
+        self.assertEqual(UPDATE_TIMESTEP, 2_000)
         self.assertEqual(SAVE_MODEL_FREQ, 100_000)
-        self.assertEqual(K_EPOCHS, 10)
-        self.assertEqual(EPS_CLIP, 0.1)
+        self.assertEqual(K_EPOCHS, 80)
+        self.assertEqual(EPS_CLIP, 0.2)
         self.assertEqual(GAMMA, 0.995)
         self.assertEqual(GAE_LAMBDA, 0.975)
-        self.assertEqual(LR_ACTOR, 3e-5)
+        self.assertEqual(LR_ACTOR, 3e-4)
         self.assertEqual(LR_CRITIC, 3e-4)
-        self.assertEqual(TARGET_KL, 0.01)
+        self.assertIsNone(TARGET_KL)
+        self.assertEqual(metadata["ppo_config"]["action_std_decay_rate"], 0.10)
+        self.assertEqual(metadata["ppo_config"]["lr_actor"], 3e-4)
+        self.assertIsNone(metadata["ppo_config"]["target_kl"])
         self.assertEqual(
             metadata["ppo_config"]["action_std_init"], ACTION_STD_INIT
         )
         self.assertEqual(
+            metadata["ppo_config"]["action_correlation"], ACTION_CORRELATION
+        )
+        self.assertEqual(
             metadata["ppo_config"]["min_action_std"], MIN_ACTION_STD
+        )
+        self.assertEqual(
+            metadata["ppo_config"]["action_std_decay_freq_timesteps"],
+            ACTION_STD_DECAY_FREQ_TIMESTEPS,
         )
 
     def test_checkpoint_and_sidecar_are_saved_without_overwrite(self) -> None:
@@ -185,7 +224,7 @@ class TestMotorTrainingEntryPoint(unittest.TestCase):
         metadata = build_checkpoint_metadata(
             self.env, self.curriculum, run_id="motor_test", episode=0, timestep=0
         )
-        metadata["action_mapping_version"] = 1
+        metadata["action_mapping_version"] = 4
         with tempfile.TemporaryDirectory() as temporary_directory:
             checkpoint = Path(temporary_directory) / "legacy.pth"
             checkpoint.write_bytes(b"legacy checkpoint")
@@ -223,6 +262,37 @@ class TestMotorTrainingEntryPoint(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, "state_dim"):
                 validate_resume_checkpoint(checkpoint)
+
+
+class TestMotorTrainingCSV(unittest.IsolatedAsyncioTestCase):
+    async def test_first_episode_writes_hold_progress_and_termination(self) -> None:
+        observation = [0.0] * STATE_DIM
+        env = Mock()
+        env.reset.return_value = (observation, {})
+        env.step = AsyncMock(return_value=(observation, 0.0, False, True, {
+            "termination_reason": "timeout",
+            "curriculum_task": {"sustained_seconds": 1.0},
+        }))
+        agent = Mock(action_std=0.6)
+        agent.select_action.return_value = [0.0] * ACTION_DIM
+        module = "drone_control.action_spaces.motor_residual.train"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with (
+                patch(f"{module}.LOG_ROOT", root / "logs"),
+                patch(f"{module}.CHECKPOINT_ROOT", root / "checkpoints"),
+                patch(f"{module}.DroneMotorHoverEnv", return_value=env) as env_class,
+                patch(f"{module}.build_checkpoint_metadata", return_value={}),
+                patch(f"{module}.save_checkpoint_with_metadata"),
+                patch("drone_control.algorithms.ppo.PPO", return_value=agent),
+            ):
+                env_class.TAKEOFF_CURRICULUM_HOLD_SECONDS = 2.0
+                await train(max_timesteps=1, monitor_enabled=False)
+            log_path, = (root / "logs").glob("*/training.csv")
+            with log_path.open(newline="", encoding="utf-8") as stream:
+                row, = csv.DictReader(stream)
+            self.assertEqual(row["hold_progress_percent"], "50")
+            self.assertEqual(row["termination_reason"], "timeout")
 
 
 if __name__ == "__main__":

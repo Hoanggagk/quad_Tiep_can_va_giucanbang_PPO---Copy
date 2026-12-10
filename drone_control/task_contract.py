@@ -9,7 +9,7 @@ from typing import Any
 
 @dataclass(frozen=True)
 class TaskContract:
-    version: int = 1
+    version: int = 2
     coordinate_frame: str = "NED"
     goal_position_m: tuple[float, float, float] = (0.0, 0.0, -2.0)
     yaw_target_rad: float = 0.0
@@ -17,6 +17,7 @@ class TaskContract:
     reach_position_tolerance_m: float = 0.20
     hover_velocity_tolerance_mps: float = 0.20
     hover_attitude_tolerance_rad: float = math.radians(10.0)
+    hover_angular_velocity_tolerance_radps: float = math.radians(15.0)
     hover_yaw_tolerance_rad: float = math.radians(15.0)
     training_sustained_seconds: float = 2.0
     evaluation_sustained_seconds: float = 5.0
@@ -39,6 +40,7 @@ class TaskContract:
             self.reach_position_tolerance_m,
             self.hover_velocity_tolerance_mps,
             self.hover_attitude_tolerance_rad,
+            self.hover_angular_velocity_tolerance_radps,
             self.hover_yaw_tolerance_rad,
             self.training_sustained_seconds,
             self.evaluation_sustained_seconds,
@@ -90,6 +92,7 @@ class SuccessTracker:
         *,
         dt: float,
         required_sustained_seconds: float | None = None,
+        require_motion_stability: bool = True,
     ) -> None:
         contract.validate()
         if not math.isfinite(dt) or dt <= 0.0:
@@ -103,6 +106,7 @@ class SuccessTracker:
             raise ValueError("required_sustained_seconds phải lớn hơn 0")
         self.contract = contract
         self.dt = float(dt)
+        self.require_motion_stability = require_motion_stability
         self.required_steps = max(1, math.ceil(required / self.dt))
         self.reset()
 
@@ -119,12 +123,14 @@ class SuccessTracker:
         position_error_m: float,
         velocity_norm_mps: float,
         attitude_norm_rad: float,
+        angular_velocity_norm_radps: float,
         yaw_error_rad: float,
     ) -> SuccessStatus:
         values = (
             position_error_m,
             velocity_norm_mps,
             attitude_norm_rad,
+            angular_velocity_norm_radps,
             yaw_error_rad,
         )
         if not all(math.isfinite(value) and value >= 0.0 for value in values):
@@ -142,9 +148,16 @@ class SuccessTracker:
         )
         sustaining = (
             reached
-            and velocity_norm_mps < self.contract.hover_velocity_tolerance_mps
             and attitude_norm_rad < self.contract.hover_attitude_tolerance_rad
             and yaw_ok
+            and (
+                not self.require_motion_stability
+                or (
+                    velocity_norm_mps < self.contract.hover_velocity_tolerance_mps
+                    and angular_velocity_norm_radps
+                    < self.contract.hover_angular_velocity_tolerance_radps
+                )
+            )
         )
         self.sustained_steps = self.sustained_steps + 1 if sustaining else 0
         success_event = not self.success and self.sustained_steps >= self.required_steps

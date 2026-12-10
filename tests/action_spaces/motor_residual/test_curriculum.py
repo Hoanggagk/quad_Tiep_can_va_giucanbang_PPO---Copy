@@ -16,34 +16,28 @@ class TestMotorCurriculum(unittest.TestCase):
         self.assertEqual(
             [stage.name for stage in default_motor_curriculum()],
             [
-                "attitude_hover",
-                "random_attitude",
-                "random_position_velocity",
-                "altitude_change",
                 "takeoff",
-                "target_reaching",
-                "disturbance",
-                "domain_randomization",
+                "short_reaching",
+                "attitude_hover",
+                "robust_takeoff",
             ],
         )
 
     def test_sampling_is_reproducible_and_bounded(self) -> None:
-        left = MotorCurriculum(initial_stage=2, seed=123).sample_episode()
-        right = MotorCurriculum(initial_stage=2, seed=123).sample_episode()
+        left = MotorCurriculum(initial_stage=0, seed=123).sample_episode()
+        right = MotorCurriculum(initial_stage=0, seed=123).sample_episode()
         np.testing.assert_allclose(left.initial_position_m, right.initial_position_m)
         np.testing.assert_allclose(left.initial_velocity_mps, right.initial_velocity_mps)
-        self.assertTrue(np.all(np.abs(left.initial_position_m[:2]) <= 0.25))
-        self.assertTrue(np.all(np.abs(left.initial_velocity_mps) <= 0.25))
+        np.testing.assert_allclose(left.initial_position_m, [0.0, 0.0, -0.5])
+        np.testing.assert_allclose(left.initial_velocity_mps, 0.0)
 
     def test_takeoff_starts_near_ground_and_targets_hover_height(self) -> None:
-        conditions = MotorCurriculum(initial_stage=4, seed=7).sample_episode()
-        self.assertGreaterEqual(conditions.initial_position_m[2], -0.70)
-        self.assertLessEqual(conditions.initial_position_m[2], -0.35)
-        self.assertGreaterEqual(conditions.goal_position_m[2], -2.5)
-        self.assertLessEqual(conditions.goal_position_m[2], -1.5)
+        conditions = MotorCurriculum(initial_stage=0, seed=7).sample_episode()
+        np.testing.assert_allclose(conditions.initial_position_m, [0.0, 0.0, -0.5])
+        np.testing.assert_allclose(conditions.goal_position_m, [0.0, 0.0, -2.0])
 
     def test_domain_randomization_ranges(self) -> None:
-        conditions = MotorCurriculum(initial_stage=7, seed=8).sample_episode()
+        conditions = MotorCurriculum(initial_stage=3, seed=8).sample_episode()
         for scale in (
             conditions.mass_scale,
             conditions.thrust_scale,
@@ -51,9 +45,9 @@ class TestMotorCurriculum(unittest.TestCase):
         ):
             self.assertGreaterEqual(scale, 0.9)
             self.assertLessEqual(scale, 1.1)
-        self.assertEqual(conditions.action_delay_steps, 2)
-        self.assertEqual(conditions.sensor_noise_std, 0.01)
-        self.assertLessEqual(abs(conditions.hover_signal_bias), 0.03)
+        self.assertEqual(conditions.action_delay_steps, 1)
+        self.assertEqual(conditions.sensor_noise_std, 0.005)
+        self.assertLessEqual(abs(conditions.hover_signal_bias), 0.015)
 
     def test_default_curriculum_keeps_goal_observable_with_compact_state(self) -> None:
         stages = default_motor_curriculum()
@@ -64,7 +58,7 @@ class TestMotorCurriculum(unittest.TestCase):
             np.testing.assert_allclose(conditions.goal_position_m, [0.0, 0.0, -2.0])
 
     def test_physical_domain_randomization_is_applied_to_robot_config(self) -> None:
-        conditions = MotorCurriculum(initial_stage=7, seed=8).sample_episode()
+        conditions = MotorCurriculum(initial_stage=3, seed=8).sample_episode()
         scene = {
             "actors": [
                 {
@@ -173,12 +167,25 @@ class TestMotorCurriculum(unittest.TestCase):
             rpy_deg, np.degrees(conditions.initial_rpy_rad), rtol=1e-7, atol=1e-7
         )
 
-    def test_stage_one_is_near_exact_hover(self) -> None:
+    def test_stage_one_is_exact_takeoff_without_randomization(self) -> None:
         conditions = MotorCurriculum(seed=1).sample_episode()
-        np.testing.assert_allclose(conditions.initial_position_m, [0.0, 0.0, -2.0])
+        np.testing.assert_allclose(conditions.initial_position_m, [0.0, 0.0, -0.5])
         np.testing.assert_allclose(conditions.initial_rpy_rad, 0.0)
         np.testing.assert_allclose(conditions.initial_velocity_mps, 0.0)
         np.testing.assert_allclose(conditions.goal_position_m, [0.0, 0.0, -2.0])
+        np.testing.assert_allclose(conditions.disturbance_force_n, 0.0)
+        self.assertEqual(conditions.mass_scale, 1.0)
+        self.assertEqual(conditions.thrust_scale, 1.0)
+        self.assertEqual(conditions.motor_time_constant_scale, 1.0)
+        self.assertEqual(conditions.sensor_noise_std, 0.0)
+        self.assertEqual(conditions.action_delay_steps, 0)
+        self.assertEqual(conditions.hover_signal_bias, 0.0)
+
+    def test_stage_three_starts_exactly_at_hover_target(self) -> None:
+        conditions = MotorCurriculum(initial_stage=2, seed=2).sample_episode()
+        np.testing.assert_allclose(conditions.initial_position_m, [0.0, 0.0, -2.0])
+        np.testing.assert_allclose(conditions.initial_rpy_rad, 0.0)
+        np.testing.assert_allclose(conditions.initial_velocity_mps, 0.0)
 
 
 if __name__ == "__main__":

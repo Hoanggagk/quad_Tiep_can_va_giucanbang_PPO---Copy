@@ -106,53 +106,34 @@ class CurriculumWindow:
 
 
 def default_motor_curriculum() -> tuple[CurriculumStage, ...]:
-    """Tám stage tăng độ khó, dùng goal cố định phù hợp với state 13."""
+    """Bốn stage cho một policy reach-and-hold với goal cố định."""
     return (
-        CurriculumStage(name="attitude_hover"),
-        CurriculumStage(name="random_attitude", tilt_range_rad=math.radians(8.0)),
-        CurriculumStage(
-            name="random_position_velocity",
-            position_range_m=0.25,
-            tilt_range_rad=math.radians(8.0),
-            velocity_range_mps=0.25,
-        ),
-        CurriculumStage(
-            name="altitude_change",
-            position_range_m=0.30,
-            tilt_range_rad=math.radians(10.0),
-            velocity_range_mps=0.30,
-        ),
         CurriculumStage(
             name="takeoff",
-            position_range_m=0.20,
+            initial_z_range_m=(-0.50, -0.50),
+            max_position_rmse_m=0.60,
+        ),
+        CurriculumStage(
+            name="short_reaching",
+            position_range_m=0.10,
+            tilt_range_rad=math.radians(3.0),
+            velocity_range_mps=0.05,
+            initial_z_range_m=(-1.50, -1.50),
+        ),
+        CurriculumStage(name="attitude_hover"),
+        CurriculumStage(
+            name="robust_takeoff",
+            position_range_m=0.10,
             tilt_range_rad=math.radians(5.0),
-            initial_z_range_m=(-0.70, -0.35),
-        ),
-        CurriculumStage(
-            name="target_reaching",
-            position_range_m=1.50,
-            tilt_range_rad=math.radians(10.0),
-            velocity_range_mps=0.30,
-        ),
-        CurriculumStage(
-            name="disturbance",
-            position_range_m=1.00,
-            tilt_range_rad=math.radians(12.0),
-            velocity_range_mps=0.40,
-            disturbance_force_range_n=2.0,
-        ),
-        CurriculumStage(
-            name="domain_randomization",
-            position_range_m=1.50,
-            tilt_range_rad=math.radians(15.0),
-            velocity_range_mps=0.50,
-            disturbance_force_range_n=2.5,
-            mass_scale_range=(0.90, 1.10),
-            thrust_scale_range=(0.90, 1.10),
+            velocity_range_mps=0.10,
+            initial_z_range_m=(-0.60, -0.40),
+            disturbance_force_range_n=0.50,
+            mass_scale_range=(0.95, 1.05),
+            thrust_scale_range=(0.95, 1.05),
             motor_time_constant_scale_range=(0.90, 1.10),
-            sensor_noise_std=0.01,
-            action_delay_steps=2,
-            hover_signal_bias_range=0.03,
+            sensor_noise_std=0.005,
+            action_delay_steps=1,
+            hover_signal_bias_range=0.015,
         ),
     )
 

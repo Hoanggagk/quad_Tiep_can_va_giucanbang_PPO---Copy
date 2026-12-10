@@ -197,6 +197,7 @@ class DroneHoveringEnv(ProjectAirSimEnv):
             position_error_m=position_error,
             velocity_norm_mps=velocity_norm,
             attitude_norm_rad=attitude_norm,
+            angular_velocity_norm_radps=float(np.linalg.norm(self.angular_velocity)),
             yaw_error_rad=yaw_error,
         )
         return self.last_task_status

@@ -11,6 +11,7 @@ class TestTaskContract(unittest.TestCase):
         metadata = contract.to_metadata()
         self.assertEqual(metadata["coordinate_frame"], "NED")
         self.assertEqual(metadata["goal_position_m"], (0.0, 0.0, -2.0))
+        self.assertEqual(metadata["version"], 2)
 
     def test_invalid_duration_is_rejected(self) -> None:
         with self.assertRaises(ValueError):
@@ -30,6 +31,7 @@ class TestSuccessTracker(unittest.TestCase):
             "position_error_m": 0.1,
             "velocity_norm_mps": 0.1,
             "attitude_norm_rad": math.radians(5.0),
+            "angular_velocity_norm_radps": math.radians(5.0),
             "yaw_error_rad": math.radians(5.0),
         }
         values.update(overrides)
@@ -52,6 +54,12 @@ class TestSuccessTracker(unittest.TestCase):
         self.assertEqual(failed.sustained_seconds, 0.0)
         self.assertFalse(failed.success)
 
+    def test_high_speed_or_angular_rate_cannot_complete_hold(self) -> None:
+        self.assertFalse(self.update(velocity_norm_mps=1.0).sustaining)
+        self.assertFalse(
+            self.update(angular_velocity_norm_radps=math.radians(30.0)).sustaining
+        )
+
     def test_yaw_can_be_excluded_from_contract(self) -> None:
         tracker = SuccessTracker(
             TaskContract(
@@ -65,6 +73,7 @@ class TestSuccessTracker(unittest.TestCase):
             position_error_m=0.1,
             velocity_norm_mps=0.1,
             attitude_norm_rad=0.1,
+            angular_velocity_norm_radps=0.1,
             yaw_error_rad=math.pi,
         )
         self.assertTrue(status.success)

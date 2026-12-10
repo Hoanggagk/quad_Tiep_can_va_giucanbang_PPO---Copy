@@ -1,6 +1,6 @@
 """Gymnasium environment điều khiển trực tiếp bốn rotor của quadrotor.
 
-Action được chuẩn hóa trong ``[-1, 1]^4`` và ánh xạ thành residual RPM quanh
+Action được chuẩn hóa trong ``[-1, 1]^4`` và ánh xạ thành residual motor signal quanh
 operating point đã hiệu chuẩn trong ``config/motor_control.json``.
 """
 
@@ -11,7 +11,7 @@ from collections import deque
 import json
 import math
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -19,9 +19,19 @@ import numpy as np
 from projectairsim import Drone, ProjectAirSimClient, World
 from projectairsim.utils import load_scene_config_as_dict, quaternion_to_rpy
 
+from drone_control.action_spaces.motor_residual.action_mapping import (
+    ACTION_MAPPING as ACTION_MAPPING,
+    ACTION_MAPPING_VERSION as ACTION_MAPPING_VERSION,
+    motor_signal_from_action,
+)
 from drone_control.action_spaces.motor_residual.curriculum import (
     EpisodeConditions,
     MotorCurriculum,
+)
+from drone_control.action_spaces.motor_residual.reward import (
+    REWARD_VERSION as MOTOR_REWARD_VERSION,
+    RewardConfig,
+    ppo_4r_terms,
 )
 from drone_control.task_contract import (
     DEFAULT_TASK_CONTRACT,
@@ -85,8 +95,6 @@ ACTUATOR_ORDER = (
     "Prop_RR_actuator",
 )
 NANOSECONDS_PER_SECOND = 1_000_000_000
-ACTION_MAPPING = "hover_centered_full_signal"
-ACTION_MAPPING_VERSION = 2
 PROJECTAIRSIM_SIGNAL_BOUNDS = (0.0, 1.0)
 OBSERVATION_SCHEMA_VERSION = 3
 OBSERVATION_LAYOUT = (
@@ -102,38 +110,6 @@ class MotorCommand:
     rpm: np.ndarray
     control_signal: np.ndarray
     actuator_map: dict[str, float]
-
-
-@dataclass(frozen=True)
-class RewardConfig:
-    """Cấu hình reward đồng nhất với environment ``velocity_ned``."""
-
-    position_radius_m: float = 3.0
-    approach_weight: float = 2.0
-    attitude_weight: float = 0.10
-    alive_bonus: float = 0.01
-    hover_bonus: float = 0.50
-    success_bonus: float = 5.0
-    crash_penalty: float = 2.0
-    saturation_margin: float = 0.02
-
-    def validate(self) -> None:
-        numeric_values = (
-            self.position_radius_m,
-            self.approach_weight,
-            self.attitude_weight,
-            self.alive_bonus,
-            self.hover_bonus,
-            self.success_bonus,
-            self.crash_penalty,
-            self.saturation_margin,
-        )
-        if not all(math.isfinite(value) and value >= 0.0 for value in numeric_values):
-            raise ValueError("RewardConfig chỉ chấp nhận trọng số hữu hạn, không âm")
-        if self.position_radius_m <= 0.0:
-            raise ValueError("position_radius_m phải lớn hơn 0")
-        if not 0.0 <= self.saturation_margin < 0.5:
-            raise ValueError("saturation_margin phải thuộc [0, 0.5)")
 
 
 def load_motor_calibration(path: Path = MOTOR_CONFIG_PATH) -> dict[str, Any]:
@@ -159,8 +135,8 @@ def load_motor_calibration(path: Path = MOTOR_CONFIG_PATH) -> dict[str, Any]:
 class DroneMotorHoverEnv(Env):
     """Environment hover với residual action của bốn rotor độc lập."""
 
-    REWARD_VERSION = 3
-    REWARD_REFERENCE_DT_SECONDS = 0.02
+    REWARD_VERSION = MOTOR_REWARD_VERSION
+    TAKEOFF_CURRICULUM_HOLD_SECONDS = 2.0
     metadata = {"render_modes": ["human"]}
     MAX_STEPS_PER_EPISODE = round(
         DEFAULT_TASK_CONTRACT.motor_episode_seconds / 0.02
@@ -178,6 +154,7 @@ class DroneMotorHoverEnv(Env):
         reward_config: RewardConfig | None = None,
         curriculum: MotorCurriculum | None = None,
         task_contract: TaskContract = DEFAULT_TASK_CONTRACT,
+        use_takeoff_curriculum_hold: bool = False,
         connect: bool = True,
     ) -> None:
         super().__init__()
@@ -211,6 +188,15 @@ class DroneMotorHoverEnv(Env):
         self.reward_config.validate()
         self.curriculum = curriculum
         self.success_tracker = SuccessTracker(task_contract, dt=self.dt)
+        self.takeoff_hold_tracker = (
+            SuccessTracker(
+                replace(task_contract, hover_yaw_tolerance_rad=math.radians(30.0)),
+                dt=self.dt,
+                required_sustained_seconds=self.TAKEOFF_CURRICULUM_HOLD_SECONDS,
+                require_motion_stability=False,
+            )
+            if use_takeoff_curriculum_hold else None
+        )
         self.episode_conditions: EpisodeConditions | None = None
         self.sensor_noise_std = 0.0
         self.hover_signal_bias = 0.0
@@ -272,14 +258,17 @@ class DroneMotorHoverEnv(Env):
         self.prev_motor_signal = np.zeros(4, dtype=np.float64)
         self.prev_motor_rpm = np.zeros(4, dtype=np.float64)
         self.prev_action = np.zeros(4, dtype=np.float64)
-        self.prev_state: np.ndarray | None = None
+        self._previous_position_error_m: float | None = None
         self._prev_pos: np.ndarray | None = None
-        self._prev_rpy: np.ndarray | None = None
+        self._prev_quaternion: np.ndarray | None = None
         self._prev_t_ns: int | None = None
         self._target_simtime_ns = 0
         self._step_count = 0
         self.last_task_status = None
         self.success_tracker.reset()
+        self._takeoff_hold_status = None
+        if self.takeoff_hold_tracker is not None:
+            self.takeoff_hold_tracker.reset()
         self.termination_reason: str | None = None
         self.last_reward_terms: dict[str, float] = {}
         self._episode_position_errors_m: list[float] = []
@@ -301,18 +290,8 @@ class DroneMotorHoverEnv(Env):
             raise ValueError("Action phải thuộc [-1, 1]; environment không tự clip")
 
         effective_hover_signal = self.hover_control_signal + self.hover_signal_bias
-        if not 0.0 < effective_hover_signal < 1.0:
-            raise ValueError(
-                "hover_control_signal + hover_signal_bias phải thuộc (0, 1)"
-            )
-
         normalized_action = action_array
-        control_signal = np.where(
-            normalized_action < 0.0,
-            effective_hover_signal * (1.0 + normalized_action),
-            effective_hover_signal
-            + normalized_action * (1.0 - effective_hover_signal),
-        )
+        control_signal = motor_signal_from_action(normalized_action, effective_hover_signal)
         rpm = self.max_rpm * np.sqrt(control_signal)
         actuator_map = {
             actuator_id: float(control_signal[index])
@@ -385,6 +364,8 @@ class DroneMotorHoverEnv(Env):
         self._init_episode_state()
 
         if self.curriculum is not None:
+            if seed is not None:
+                self.curriculum.rng = np.random.default_rng(seed)
             self.episode_conditions = self.curriculum.sample_episode()
             conditions = self.episode_conditions
             self.goal_pose = conditions.goal_position_m.copy()
@@ -453,6 +434,9 @@ class DroneMotorHoverEnv(Env):
             )
 
         observation = self.get_observation()
+        self._previous_position_error_m = float(
+            np.linalg.norm(np.asarray(self.actor_pose)[:3] - self.goal_pose)
+        )
         info = {
             "motor_rpm": self.prev_motor_rpm.copy(),
             "motor_signal": self.prev_motor_signal.copy(),
@@ -576,17 +560,16 @@ class DroneMotorHoverEnv(Env):
             self._step_count += 1
             terminated = bool(self.done)
             truncated = self._step_count >= self.MAX_STEPS_PER_EPISODE
-            pose = np.asarray(self.actor_pose, dtype=np.float64)
-            self._episode_position_errors_m.append(
-                float(np.linalg.norm(pose[:3] - self.goal_pose))
-            )
+            if truncated and not terminated:
+                self.termination_reason = "timeout"
+            self._episode_position_errors_m.append(float(observation[12]))
             self._episode_attitude_errors_rad.append(
-                float(np.linalg.norm(pose[3:6]))
+                float(np.linalg.norm(observation[3:5]))
             )
             if terminated or truncated:
                 self._stop_all_rotors(raise_on_failure=False)
 
-            self.prev_state = observation.copy()
+            self._previous_position_error_m = reward_terms["position_error_m"]
             info = {
                 "status": "Terminated" if terminated else "Running",
                 "motor_rpm": command.rpm.copy(),
@@ -596,17 +579,20 @@ class DroneMotorHoverEnv(Env):
                 "reward_terms": reward_terms.copy(),
                 "termination_reason": self.termination_reason,
                 "time_limit": bool(truncated and not terminated),
-                "is_success": task_status.success,
+                "is_success": task_status.success and not self.crashed,
                 "task": task_status.to_info(),
             }
             if terminated or truncated:
                 info["final_observation"] = observation.copy()
             if self.episode_conditions is not None:
                 info["curriculum"] = self._curriculum_info()
+                if self._takeoff_hold_status is not None:
+                    info["curriculum_task"] = self._takeoff_hold_status.to_info()
                 if terminated or truncated:
+                    curriculum_status = self._takeoff_hold_status or task_status
                     info["curriculum_result"] = self._record_curriculum_episode(
-                        survived=not self.crashed and (truncated or task_status.success),
-                        success=task_status.success,
+                        survived=not self.crashed,
+                        success=curriculum_status.success and not self.crashed,
                     )
             return observation, reward, terminated, truncated, info
         except Exception:
@@ -652,32 +638,50 @@ class DroneMotorHoverEnv(Env):
             ],
             dtype=np.float64,
         )
-        rpy = np.array(
-            quaternion_to_rpy(
+        quaternion = np.array(
+            [
                 float(rotation.get("w", 1.0)),
                 float(rotation.get("x", 0.0)),
                 float(rotation.get("y", 0.0)),
                 float(rotation.get("z", 0.0)),
-            ),
+            ],
             dtype=np.float64,
         )
+        rpy = quaternion_to_rpy(*quaternion)
 
         with self._pose_lock:
-            if self._prev_t_ns is not None and sim_time_ns is not None:
-                delta_time = (int(sim_time_ns) - self._prev_t_ns) / NANOSECONDS_PER_SECOND
-                if delta_time > 1e-9 and self._prev_pos is not None and self._prev_rpy is not None:
-                    self.linear_velocity = (pos - self._prev_pos) / delta_time
-                    angular_delta = rpy - self._prev_rpy
-                    angular_delta = np.arctan2(np.sin(angular_delta), np.cos(angular_delta))
-                    self.angular_velocity = angular_delta / delta_time
-
-            self.actor_pose = [*pos.tolist(), *rpy.tolist()]
-            self._prev_pos = pos
-            self._prev_rpy = rpy
+            self.actor_pose = [*pos.tolist(), *rpy]
             if sim_time_ns is not None:
-                self._prev_t_ns = int(sim_time_ns)
-                if self._prev_t_ns >= self._target_simtime_ns:
+                timestamp_ns = int(sim_time_ns)
+                if (
+                    self._prev_t_ns is not None
+                    and timestamp_ns > self._prev_t_ns
+                    and self._prev_pos is not None
+                    and self._prev_quaternion is not None
+                ):
+                    delta_time = (timestamp_ns - self._prev_t_ns) / NANOSECONDS_PER_SECOND
+                    self.linear_velocity = (pos - self._prev_pos) / delta_time
+                    self.angular_velocity = self._world_rotation_vector(
+                        quaternion, self._prev_quaternion
+                    ) / delta_time
+                self._prev_pos = pos
+                self._prev_quaternion = quaternion
+                self._prev_t_ns = timestamp_ns
+                if timestamp_ns >= self._target_simtime_ns:
                     self._pose_event.set()
+
+    @staticmethod
+    def _world_rotation_vector(current: np.ndarray, previous: np.ndarray) -> np.ndarray:
+        # q_current * inverse(q_previous) expresses the rotation in world NED.
+        w, v = current[0], current[1:]
+        prev_w, prev_v = previous[0], previous[1:]
+        scalar = w * prev_w + np.dot(v, prev_v)
+        vector = prev_w * v - w * prev_v - np.cross(v, prev_v)
+        vector_norm = float(np.linalg.norm(vector))
+        if vector_norm == 0.0:
+            return np.zeros(3)
+        angle = 2.0 * math.atan2(vector_norm, abs(scalar))
+        return vector * (math.copysign(angle, scalar) / vector_norm)
 
     def collision_callback(self, _topic: str, collision_info: dict[str, Any]) -> None:
         self.collision_info = collision_info
@@ -719,12 +723,20 @@ class DroneMotorHoverEnv(Env):
                 math.cos(float(pose[5]) - self.task_contract.yaw_target_rad),
             )
         )
-        self.last_task_status = self.success_tracker.update(
+        metrics = dict(
             position_error_m=float(np.linalg.norm(pose[:3] - self.goal_pose)),
             velocity_norm_mps=float(np.linalg.norm(self.linear_velocity)),
             attitude_norm_rad=float(np.linalg.norm(pose[3:5])),
+            angular_velocity_norm_radps=float(np.linalg.norm(self.angular_velocity)),
             yaw_error_rad=yaw_error,
         )
+        self.last_task_status = self.success_tracker.update(**metrics)
+        if (
+            self.takeoff_hold_tracker is not None
+            and self.episode_conditions is not None
+            and self.episode_conditions.stage_name == "takeoff"
+        ):
+            self._takeoff_hold_status = self.takeoff_hold_tracker.update(**metrics)
         return self.last_task_status
 
     def _check_termination(self) -> None:
@@ -774,7 +786,6 @@ class DroneMotorHoverEnv(Env):
             raise ValueError("Motor signal dùng tính reward phải hữu hạn")
 
         config = self.reward_config
-        time_scale = self.dt / self.REWARD_REFERENCE_DT_SECONDS
         pose = np.asarray(self.actor_pose, dtype=np.float64)
         position_error = float(np.linalg.norm(pose[:3] - self.goal_pose))
         velocity_norm = float(np.linalg.norm(self.linear_velocity))
@@ -787,50 +798,27 @@ class DroneMotorHoverEnv(Env):
             )
         )
 
-        previous_position_error = position_error
-        if self.prev_state is not None:
-            previous_position_error = float(
-                np.linalg.norm(np.asarray(self.prev_state[:3]) - self.goal_pose)
-            )
-        task_status = self.last_task_status
-        terms = {
-            "position": time_scale
-            * max(0.0, 1.0 - position_error / config.position_radius_m),
-            "approach": config.approach_weight
-            * (previous_position_error - position_error),
-            "velocity": 0.0,
-            "attitude": -time_scale
-            * config.attitude_weight
-            * (abs(roll) + abs(pitch)),
-            "alive": time_scale * config.alive_bonus,
-            "hover_bonus": (
-                time_scale * config.hover_bonus
-                if task_status is not None and task_status.sustaining
-                else 0.0
-            ),
-            "success_bonus": (
-                config.success_bonus
-                if task_status is not None and task_status.success_event
-                else 0.0
-            ),
-            "crash": -config.crash_penalty if self.crashed else 0.0,
-        }
-
-        if self.crashed:
-            for name in terms:
-                terms[name] = 0.0
-            terms["crash"] = -config.crash_penalty
+        terms = ppo_4r_terms(
+            config,
+            position_error_m=position_error,
+            previous_position_error_m=self._previous_position_error_m,
+            roll_rad=roll,
+            pitch_rad=pitch,
+            yaw_error_rad=float(pose[5]) - self.task_contract.yaw_target_rad,
+            crashed=self.crashed,
+        )
 
         total = float(sum(terms.values()))
         terms["total"] = total
         terms["position_error_m"] = position_error
         terms["velocity_norm_mps"] = velocity_norm
         terms["angular_rate_norm_radps"] = angular_rate_norm
+        terms["attitude_error_rad"] = float(np.linalg.norm(pose[3:5]))
         terms["saturation_fraction"] = saturation_fraction
         return total, {name: float(value) for name, value in terms.items()}
 
     def get_reward(self) -> float:
-        """API tương thích: reward theo motor command hiện tại, không có delta mới."""
+        """Đọc reward hiện tại mà không cập nhật khoảng cách của bước trước."""
         reward, terms = self.calculate_reward(
             self.prev_motor_signal,
             self.prev_motor_signal,
