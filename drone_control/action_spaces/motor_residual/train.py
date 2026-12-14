@@ -33,6 +33,7 @@ from drone_control.action_spaces.motor_residual.env import (
     PROJECTAIRSIM_SIGNAL_BOUNDS,
 )
 from drone_control.action_spaces.motor_residual.monitoring import TrainingMonitor
+from drone_control.action_spaces.motor_residual.reward import LEGACY_REWARD_VERSIONS
 from drone_control.task_contract import DEFAULT_TASK_CONTRACT
 
 
@@ -175,7 +176,8 @@ def save_checkpoint_with_metadata(
 
 
 def validate_resume_checkpoint(
-    checkpoint_path: Path, *, expected_reward_version: int = DroneMotorHoverEnv.REWARD_VERSION
+    checkpoint_path: Path, *, expected_reward_version: int = DroneMotorHoverEnv.REWARD_VERSION,
+    allow_legacy_reward: bool = False,
 ) -> dict[str, Any]:
     checkpoint_path = Path(checkpoint_path)
     if not checkpoint_path.is_file():
@@ -202,6 +204,9 @@ def validate_resume_checkpoint(
         },
     }
     for key, value in expected.items():
+        if key == "reward_version" and allow_legacy_reward:
+            if metadata.get(key) == LEGACY_REWARD_VERSIONS.get(value, value):
+                continue
         if metadata.get(key) != value:
             raise ValueError(
                 f"Checkpoint không tương thích: {key}={metadata.get(key)!r}, "

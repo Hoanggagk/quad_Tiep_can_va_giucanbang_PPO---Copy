@@ -76,7 +76,7 @@ async def evaluate(
 ) -> dict[str, Any]:
     if episodes <= 0:
         raise ValueError("episodes must be positive")
-    metadata = validate_resume_checkpoint(checkpoint_path)
+    metadata = validate_resume_checkpoint(checkpoint_path, allow_legacy_reward=True)
     checkpoint_stage = metadata.get("curriculum", {}).get("stage_name")
     stages = {item.name: item for item in default_motor_curriculum()}
     selected_stage = stage if stage is not None else checkpoint_stage
@@ -126,6 +126,8 @@ async def evaluate(
     return {
         "checkpoint": str(checkpoint_path),
         "checkpoint_source_id": metadata.get("source_id"),
+        "training_reward_version": metadata.get("reward_version"),
+        "evaluation_reward_version": DroneMotorHoverEnv.REWARD_VERSION,
         "checkpoint_stage": checkpoint_stage,
         "stage": selected_stage,
         "episodes": results,

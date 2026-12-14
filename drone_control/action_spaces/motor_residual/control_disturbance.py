@@ -225,7 +225,8 @@ async def main(
     try:
         pulse_start, pulse_end = pulse_steps(args.disturbance_start, args.disturbance_duration)
         metadata = validate_resume_checkpoint(
-            args.model, expected_reward_version=environment_type.REWARD_VERSION
+            args.model, expected_reward_version=environment_type.REWARD_VERSION,
+            allow_legacy_reward=True,
         )
     except (OSError, ValueError) as error:
         parser.error(str(error))
@@ -260,6 +261,7 @@ async def main(
         "checkpoint": str(args.model.resolve()),
         "checkpoint_source_id": metadata.get("source_id"),
         "reward_version": environment_type.REWARD_VERSION,
+        "training_reward_version": metadata.get("reward_version"),
         "stage": takeoff.name,
         "goal_ned_m": list(MOTOR_TASK_CONTRACT.goal_position_m),
         "control_dt_s": CONTROL_DT,

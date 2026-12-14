@@ -61,13 +61,13 @@ class TestMotorReward(unittest.TestCase):
         self.assertAlmostEqual(terms["attitude"], -0.15 * math.radians(65.0))
         self.assertLess(tilted_total, hover_total)
 
-    def test_yaw_penalty_uses_shortest_error_to_target(self) -> None:
+    def test_yaw_penalty_uses_absolute_yaw_independently_of_target(self) -> None:
         self.env.task_contract = replace(
             self.env.task_contract, yaw_target_rad=math.radians(179.0)
         )
         self.set_state(yaw=math.radians(-179.0))
         _, terms = self.reward()
-        self.assertAlmostEqual(terms["attitude"], -0.15 * math.radians(2.0))
+        self.assertAlmostEqual(terms["attitude"], -0.15 * math.radians(179.0))
 
     def test_velocity_and_angular_rate_do_not_affect_reward(self) -> None:
         hover_total, _ = self.reward()

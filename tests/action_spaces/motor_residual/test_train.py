@@ -138,7 +138,7 @@ class TestMotorTrainingEntryPoint(unittest.TestCase):
         self.assertEqual(metadata["control_dt_seconds"], 0.02)
         self.assertEqual(metadata["task_contract"]["motor_episode_seconds"], 15.0)
         self.assertEqual(metadata["schema_version"], 9)
-        self.assertEqual(metadata["reward_version"], 8)
+        self.assertEqual(metadata["reward_version"], 10)
         self.assertEqual(metadata["reward_weights"]["position_radius_m"], 0.5)
         self.assertEqual(metadata["observation_schema_version"], 3)
         self.assertEqual(metadata["action_mapping_version"], 5)

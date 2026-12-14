@@ -184,14 +184,14 @@ khác phần tử 12 của observation mà policy nhận ở `robust_takeoff`.
 
 ### Reward, success và termination
 
-Với khoảng cách vật lý `d` và yaw đích mặc định `0 rad`, reward v8 dùng bốn
+Với khoảng cách vật lý `d`, reward v10 dùng bốn
 thành phần sau.
 
 ```text
 position = max(0, 1 - d / 0.5)
 approach = 2 * (d_truoc - d)
 survival = 0.10 neu chua crash, bang 0 neu crash
-attitude = -0.15 * (abs(roll) + abs(pitch) + abs(wrap(yaw - yaw_target)))
+attitude = -0.15 * (abs(roll) + abs(pitch) + abs(yaw))
 ```
 
 | Kiểm tra | Điều kiện mặc định |

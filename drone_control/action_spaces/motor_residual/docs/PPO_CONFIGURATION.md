@@ -185,7 +185,7 @@ cả hai bản policy. Mốc 1.250.000 cần ngân sách lớn hơn mặc địn
 Nếu mốc giảm trùng mốc PPO update, trainer cập nhật PPO trước.
 [Exploration và log-probability](ACTOR_CRITIC.md#3-actor-và-phân-phối-action)
 
-## 8. Reward version 8 (PPO-4R)
+## 8. Reward version 10 (PPO-4R)
 
 Với `d_t` là khoảng cách vật lý đến đích, reward mỗi bước là tổng bốn hạng
 sau. Các góc dùng radian.
@@ -195,9 +195,9 @@ sau. Các góc dùng radian.
 | Position | `max(0, 1 - d_t / 0.50)` |
 | Approach | `2.0 * (d_previous - d_t)` |
 | Survival | `0.10` khi chưa crash, bằng `0` nếu crash |
-| Attitude | `-0.15 * (abs(roll) + abs(pitch) + abs(yaw_error))` |
+| Attitude | `-0.15 * (abs(roll) + abs(pitch) + abs(yaw))` |
 
-`yaw_error` là `yaw - yaw_target` sau khi wrap về `[-π, π]`.
+Thành phần attitude dùng góc yaw đo được theo radian.
 Khoảng cách trước bước đầu lấy từ pose sau reset. Reward tính từ trạng
 thái vật lý trước nhiễu quan sát, áp dụng trực tiếp ở mỗi bước 20 ms.
 
@@ -248,7 +248,7 @@ checkpoints_motor/<run_id>/
 Mỗi lượt chạy tạo thư mục riêng và ghi checkpoint mới sau mỗi 100.000
 timestep, đồng thời lưu checkpoint cuối run. File `.pth` chứa trọng số
 `policy_old`. Sidecar schema 9 lưu định danh run, episode/timestep,
-observation và action contract, cấu hình hover/RPM, reward version 8 và
+observation và action contract, cấu hình hover/RPM, reward version 10 và
 hệ số reward, task contract, tần số điều khiển, `ppo_config`, stage và
 danh sách cấu hình curriculum. `source_id` là SHA-256 tính trên nhóm
 tệp trainer, environment, action mapping, curriculum, reward và PPO.

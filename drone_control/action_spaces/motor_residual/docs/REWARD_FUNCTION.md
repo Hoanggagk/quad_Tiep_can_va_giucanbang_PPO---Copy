@@ -5,7 +5,7 @@
 `drone_control.action_spaces.motor_residual.train` huấn luyện một policy
 PPO điều khiển bốn rotor để tiếp cận và giữ hover trong ProjectAirSim.
 `DroneMotorHoverEnv.calculate_reward()` gọi `ppo_4r_terms()` để tính
-**reward v8**. Curriculum mặc định dùng đích `[0, 0, -2]` m trong NED
+**reward v10**. Curriculum mặc định dùng đích `[0, 0, -2]` m trong NED
 và hướng đặt `yaw_target_rad = 0` cho cả bốn stage.
 
 Mỗi bước điều khiển kéo dài 20 ms (50 Hz). Environment gửi tín hiệu motor
@@ -27,12 +27,11 @@ Nguồn liên quan [không gian trạng thái](STATE_SPACE.md),
 
 ```text
 d_t          = norm_2(position_ned_t - goal_position_ned)
-yaw_error_t  = remainder(yaw_t - yaw_target, 2*pi)
 
 r_position   = max(0, 1 - d_t / 0.50)
 r_approach   = 2.0 * (d_previous - d_t)
 r_survival   = 0.10 khi crashed = False, bằng 0 khi crashed = True
-r_attitude   = -0.15 * (abs(roll_t) + abs(pitch_t) + abs(yaw_error_t))
+r_attitude   = -0.15 * (abs(roll_t) + abs(pitch_t) + abs(yaw_t))
 
 r_t          = r_position + r_approach + r_survival + r_attitude
 ```
@@ -42,7 +41,7 @@ r_t          = r_position + r_approach + r_survival + r_attitude
 | `position` | `position_radius_m = 0.50` m | Bằng 1 tại đích, giảm tuyến tính theo khoảng cách và bằng 0 khi `d_t ≥ 0,50 m`. |
 | `approach` | `approach_weight = 2.0` | Dương khi tiến gần đích, âm khi đi xa đích và bằng 0 nếu khoảng cách giữ nguyên. Hạng này vẫn hoạt động ngoài bán kính thưởng vị trí. |
 | `survival` | `survival_reward = 0.10` | Thưởng cho mỗi bước có `crashed=False`, kể cả bước success hoặc timeout nếu bước đó an toàn. |
-| `attitude` | `attitude_weight = 0.15` | Phạt tổng trị tuyệt đối roll, pitch và sai số yaw tính bằng radian. `math.remainder` quy sai số yaw về `[-π, π]`. |
+| `attitude` | `attitude_weight = 0.15` | Phạt tổng trị tuyệt đối của các góc roll, pitch và yaw đo được, tính bằng radian. |
 
 Khi reset, environment lưu khoảng cách vật lý từ pose đầu tiên sau khi đồng
 bộ simulator. Đó là `d_previous` của bước điều khiển đầu tiên. Sau mỗi
@@ -62,9 +61,8 @@ trong episode.
 
 ### Ví dụ tính một bước
 
-Các góc và sai số yaw bằng 0, trừ dòng mô tả tổng độ lớn sai số góc.
-Ở biên yaw, ví dụ yaw đo được −179° và yaw đích 179° cho sai số ngắn nhất
-2° sau wrap. Khi chỉ có sai số yaw này, khoản phạt attitude xấp xỉ −0,00524.
+Các góc bằng 0, trừ dòng mô tả tổng độ lớn góc. Khi roll và pitch bằng 0
+và yaw đo được là −179°, khoản phạt attitude xấp xỉ −0,46862.
 
 | Tình huống | `d_previous` (m) | `d_t` (m) | Position | Approach | Survival | Attitude | Tổng |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -151,7 +149,7 @@ trước khi bổ sung các trường chẩn đoán sau.
 | `position_error_m` | Khoảng cách vật lý đến mục tiêu của episode |
 | `velocity_norm_mps` | Norm vận tốc tịnh tiến nội bộ |
 | `angular_rate_norm_radps` | Norm tốc độ thay đổi ba góc Euler từ pose |
-| `attitude_error_rad` | Norm của roll và pitch. Khoản phạt attitude dùng tổng trị tuyệt đối và tính thêm sai số yaw. |
+| `attitude_error_rad` | Norm của roll và pitch. Khoản phạt attitude dùng tổng trị tuyệt đối và tính thêm độ lớn yaw. |
 | `saturation_fraction` | Tỷ lệ rotor có tín hiệu đã áp dụng `<= 0.02` hoặc `>= 0.98`, theo `saturation_margin` mặc định |
 
 `calculate_reward()` kiểm tra tín hiệu motor hiện tại và trước đó có
@@ -183,13 +181,13 @@ mặc định và CLI hiện không có cờ chỉnh hệ số reward. Mọi tha
 hữu hạn và không âm. `position_radius_m` và `approach_weight` phải dương.
 `saturation_margin` thuộc `[0, 0.5)` và xác định ngưỡng chẩn đoán.
 
-Sidecar `.pth.json` của checkpoint lưu `reward_version: 8` và các tham
+Sidecar `.pth.json` của checkpoint PPO-4R mới lưu `reward_version: 10` và các tham
 số dưới `reward_weights`, gồm cả `saturation_margin`. `--resume` kiểm tra
 reward version cùng các trường tương thích của checkpoint. Việc đối chiếu
 phiên bản áp dụng lên `reward_version`, còn `reward_weights` là metadata.
-Trainer khi resume dùng cấu hình reward hiện hành. Evaluator ProjectAirSim
-gọi cùng `validate_resume_checkpoint()`, nên checkpoint đánh giá cũng
-phải khớp reward version hiện hành.
+Resume yêu cầu reward version hiện hành. Các chương trình đánh giá ProjectAirSim
+vẫn nhận checkpoint PPO-4R v8 hoặc PPO-3R v9 trong chương trình tương ứng.
+Điểm đánh giá dùng công thức hiện hành, v10 cho PPO-4R và v11 cho PPO-3R.
 
 ## 7. Mã nguồn đối chiếu
 

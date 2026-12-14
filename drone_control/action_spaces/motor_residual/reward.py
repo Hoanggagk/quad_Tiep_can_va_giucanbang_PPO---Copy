@@ -6,7 +6,9 @@ from dataclasses import dataclass
 import math
 
 
-REWARD_VERSION = 8
+REWARD_VERSION = 10
+REWARD_VERSION_3R = 11
+LEGACY_REWARD_VERSIONS = {REWARD_VERSION: 8, REWARD_VERSION_3R: 9}
 
 
 @dataclass(frozen=True)
@@ -36,7 +38,7 @@ def ppo_4r_terms(
     previous_position_error_m: float | None,
     roll_rad: float,
     pitch_rad: float,
-    yaw_error_rad: float,
+    yaw_rad: float,
     crashed: bool,
 ) -> dict[str, float]:
     previous_error = (
@@ -49,6 +51,6 @@ def ppo_4r_terms(
         "approach": config.approach_weight * (previous_error - position_error_m),
         "survival": 0.0 if crashed else config.survival_reward,
         "attitude": -config.attitude_weight * (
-            abs(roll_rad) + abs(pitch_rad) + abs(math.remainder(yaw_error_rad, math.tau))
+            abs(roll_rad) + abs(pitch_rad) + abs(yaw_rad)
         ),
     }

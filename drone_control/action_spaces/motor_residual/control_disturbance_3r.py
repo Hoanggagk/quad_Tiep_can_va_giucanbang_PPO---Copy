@@ -9,6 +9,7 @@ from pathlib import Path
 
 from drone_control.action_spaces.motor_residual.control_disturbance import PROJECT_ROOT, main
 from drone_control.action_spaces.motor_residual.env import DroneMotorHoverEnv
+from drone_control.action_spaces.motor_residual.reward import REWARD_VERSION_3R
 
 
 DEFAULT_MODEL_PATH = (
@@ -20,7 +21,7 @@ DEFAULT_MODEL_PATH = (
 class DroneMotorHover3REnv(DroneMotorHoverEnv):
     """Use the position, attitude, and survival rewards of the trained 3R policy."""
 
-    REWARD_VERSION = 9
+    REWARD_VERSION = REWARD_VERSION_3R
     INCLUDE_APPROACH_REWARD = False
 
 

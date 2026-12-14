@@ -6,7 +6,7 @@
 PPO điều khiển bốn rotor trong ProjectAirSim để tiếp cận và giữ hover
 tại điểm đặt. Curriculum lấy mẫu điều kiện cho từng episode và chuyển
 stage khi kết quả tích lũy đạt đủ các ngưỡng. Cả bốn stage dùng cùng policy,
-observation 13D, action 4D và reward v8.
+observation 13D, action 4D và reward v10.
 
 | Thành phần | Vai trò |
 | --- | --- |

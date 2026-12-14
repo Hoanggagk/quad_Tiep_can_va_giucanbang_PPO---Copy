@@ -240,7 +240,7 @@ python -m drone_control.action_spaces.motor_residual.train `
 ```
 
 Checkpoint bắt buộc có sidecar `.pth.json` hợp lệ, schema v9,
-`reward_version=8`, task contract v2, `state_dim=13`, `action_dim=4` và đúng thứ tự actuator.
+`reward_version=10`, task contract v2, `state_dim=13`, `action_dim=4` và đúng thứ tự actuator.
 Checkpoint 100 Hz có thể resume nếu khớp các trường tương thích. Lượt chạy
 mới dùng chu kỳ điều khiển 20 ms. Xem [kiểm tra checkpoint motor](../drone_control/action_spaces/motor_residual/docs/ACTION_SPACE.md#7-checkpoint-kiểm-tra-và-đánh-giá-trong-projectairsim).
 

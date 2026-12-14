@@ -8,7 +8,7 @@ nhau. Mỗi lần huấn luyện chỉ sử dụng reward của environment đư
 | Cấu hình | Không gian hành động | Hàm reward trong source | Reward version |
 |---|---|---|---:|
 | `velocity_ned` | 3 velocity setpoint NED | `DroneHoveringEnv.get_reward()` | 2 |
-| `motor_residual` | 4 lệnh residual motor `[FL, FR, RL, RR]` | `motor_residual/reward.py` | 6 |
+| `motor_residual` | 4 lệnh residual motor `[FL, FR, RL, RR]` | `motor_residual/reward.py` | 10 |
 
 Hai reward function **không được cộng với nhau**. PPO chỉ nhận scalar reward
 $R_t$ từ environment và tối ưu discounted return:
@@ -136,7 +136,7 @@ không tạo một reward $-2$ thông thường.
 
 ## 4. Reward của `motor_residual`
 
-Reward version 8 dựa trên công thức PPO-4R ở Mục 2.3.3, phương trình (6)–(10)
+Reward version 10 dựa trên công thức PPO-4R ở Mục 2.3.3, phương trình (6)–(10)
 của bài báo, với yaw được bổ sung vào thành phần Attitude.
 PyBullet và ProjectAirSim cùng dùng
 [`reward.py`](../drone_control/action_spaces/motor_residual/reward.py).
@@ -146,7 +146,7 @@ $$
 r_{\mathrm{position},t}&=\max(0,1-d_t/0.5),\\
 r_{\mathrm{approach},t}&=2(d_{t-1}-d_t),\\
 r_{\mathrm{survival},t}&=0.1\,\mathbb{1}[\text{bước không gặp lỗi kết thúc episode}],\\
-r_{\mathrm{attitude},t}&=-0.15(|\phi_t|+|\theta_t|+|e_{\psi,t}|),\\
+r_{\mathrm{attitude},t}&=-0.15(|\phi_t|+|\theta_t|+|\psi_t|),\\
 R_t&=r_{\mathrm{position},t}+r_{\mathrm{approach},t}
      +r_{\mathrm{survival},t}+r_{\mathrm{attitude},t}.
 \end{aligned}
@@ -154,8 +154,7 @@ $$
 
 Bán kính reward vị trí là 0,5 m. Cấu hình motor dùng hệ số approach 2,0
 và hệ số attitude 0,15. Bài báo ghi giá trị survival là 0,1 mỗi bước.
-Roll, pitch và sai số yaw dùng radian. Sai số $e_{\psi,t}$ là hiệu giữa yaw
-hiện tại và yaw mục tiêu, quy về khoảng $[-\pi,\pi]$. Công thức áp dụng trực tiếp
+Roll, pitch và yaw dùng góc đo được tính bằng radian. Công thức áp dụng trực tiếp
 ở mỗi control step, với $d_{t-1}$ lấy từ trạng thái sau reset ở bước đầu
 episode. Khoảng cách và attitude dùng trạng thái trước khi thêm sensor noise
 vào observation.
@@ -178,7 +177,7 @@ logging và đánh giá.
 | Position shaping | Tuyến tính có chặn tại 0 | Tuyến tính có chặn tại 0 |
 | Approach reward | Chênh lệch khoảng cách | Chênh lệch khoảng cách, bắt đầu từ trạng thái sau reset |
 | Survival | 0,01 mỗi bước hợp lệ | 0,10 mỗi bước hợp lệ |
-| Attitude | Phạt roll và pitch | Phạt roll, pitch và sai số yaw |
+| Attitude | Phạt roll và pitch | Phạt roll, pitch và yaw |
 | Hover/success bonus | Theo `SuccessTracker` | — |
 | Bước kết thúc do lỗi | Trả $-2$ | Survival bằng 0, giữ ba thành phần còn lại |
 

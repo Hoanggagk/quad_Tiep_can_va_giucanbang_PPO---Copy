@@ -338,7 +338,7 @@ mẫu thô. Đánh giá xác định trả trực tiếp mean. Bảng siêu tham
 
 ### 10.6. Reward function của `motor_residual` (4 action động cơ)
 
-PyBullet và ProjectAirSim dùng chung reward version 8, dựa trên PPO-4R ở Mục
+PyBullet và ProjectAirSim dùng chung reward version 10, dựa trên PPO-4R ở Mục
 2.3.3 của bài báo và bổ sung yaw vào Attitude. Reward mỗi bước là tổng của
 bốn thành phần.
 
@@ -347,9 +347,9 @@ bốn thành phần.
 | Position | $\max(0,1-d_t/0.5)$ |
 | Approach | $2(d_{t-1}-d_t)$ |
 | Survival | 0,10 khi bước thực thi an toàn, 0 khi kết thúc do lỗi |
-| Attitude | $-0.15(\lvert\phi_t\rvert+\lvert\theta_t\rvert+\lvert e_{\psi,t}\rvert)$ |
+| Attitude | $-0.15(\lvert\phi_t\rvert+\lvert\theta_t\rvert+\lvert\psi_t\rvert)$ |
 
-$e_{\psi,t}$ là sai số yaw so với hướng mục tiêu, quy về $[-\pi,\pi]$.
+$\psi_t$ là góc yaw đo được, tính bằng radian.
 $d_t$ là khoảng cách Euclid tới mục tiêu. Ở bước đầu, $d_{t-1}$ là khoảng cách
 sau reset. Công thức được áp dụng theo bước tại 50 Hz. Xem
 [hàm phần thưởng PPO](PPO_REWARD_FUNCTION.md#4-reward-của-motor_residual) để biết
@@ -412,7 +412,7 @@ schema_version = 9
 state_dim = 13
 action_dim = 4
 observation_schema_version = 3
-reward_version = 8
+reward_version = 10
 actuator_order = [FL, FR, RL, RR]
 action_mapping = hover_centered_symmetric_signal_residual
 action_mapping_version = 5

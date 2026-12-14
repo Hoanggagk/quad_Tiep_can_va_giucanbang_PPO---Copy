@@ -1,0 +1,44 @@
+{
+  "checkpoint": "D:\\thacsi\\Control_drone\\quad_Tiep_can_va_giucanbang_PPO - Copy\\drone-control-using-reinforcement-learning\\checkpoints_motor_transfer\\4R_update\\final_episode_001794_step_001000000.pth",
+  "checkpoint_source_id": "sha256:8c204aefaff679fa9700408d6efc31f05ce9643f6bb3eebe351525dfeb11be38",
+  "reward_version": 10,
+  "training_reward_version": 10,
+  "stage": "takeoff",
+  "goal_ned_m": [
+    0.0,
+    0.0,
+    -2.0
+  ],
+  "control_dt_s": 0.02,
+  "actuator_order": [
+    "Prop_FL_actuator",
+    "Prop_FR_actuator",
+    "Prop_RL_actuator",
+    "Prop_RR_actuator"
+  ],
+  "force_ned_n": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "scheduled_pulse_s": [
+    4.5,
+    4.6000000000000005
+  ],
+  "episodes_requested": 1,
+  "episodes": [
+    {
+      "seed": 43,
+      "csv": "trajectory_ep001.csv",
+      "telemetry_csv": "telemetry_ep001.csv",
+      "steps": 750,
+      "sim_time_s": 15.0,
+      "disturbance_applied_steps": 0,
+      "reward": 657.9172814631283,
+      "success": false,
+      "termination_reason": "timeout",
+      "position_error_m": 0.0073981842848027226,
+      "velocity_norm_mps": 0.0005067514865260881
+    }
+  ]
+}

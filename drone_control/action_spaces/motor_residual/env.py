@@ -805,7 +805,7 @@ class DroneMotorHoverEnv(Env):
             previous_position_error_m=self._previous_position_error_m,
             roll_rad=roll,
             pitch_rad=pitch,
-            yaw_error_rad=float(pose[5]) - self.task_contract.yaw_target_rad,
+            yaw_rad=float(pose[5]),
             crashed=self.crashed,
         )
 
