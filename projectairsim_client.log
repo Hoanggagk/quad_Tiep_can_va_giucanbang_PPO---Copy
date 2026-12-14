@@ -1,120 +1,32 @@
-23:35:22:539 [INFO] Connecting to simulation server at 127.0.0.1
-23:35:22:564 [INFO] Connection opened.
-23:35:22:582 [INFO] Started the pub-sub topic receiving thread.
-23:35:22:582 [INFO] Loading scene config: scene_basic_drone_motor.jsonc
-23:35:24:487 [INFO] Getting the list of available topic info from the sim server...
-23:35:24:502 [INFO] Successfully received topic info list.
-23:35:24:502 [INFO] World object updated for the loaded scene '/Sim/SceneBasicDrone'. Note: Any previous Drone object instances may no longer be valid.
-23:35:24:504 [INFO] Trajectory 'null_trajectory' imported successfully.
-23:35:24:505 [INFO] Loading scene config: scene_basic_drone_motor.jsonc
-23:35:26:242 [INFO] Getting the list of available topic info from the sim server...
-23:35:26:260 [INFO] Successfully received topic info list.
-23:35:26:261 [INFO] World object updated for the loaded scene '/Sim/SceneBasicDrone'. Note: Any previous Drone object instances may no longer be valid.
-23:35:26:261 [INFO] Initalizing Drone 'Drone1'...
-23:35:26:261 [INFO] -------------------------------------------------
-23:35:26:261 [INFO] The following topics can be subscribed to for robot 'Drone1':
-23:35:26:263 [INFO]     sensors["Chase"]["scene_camera"]
-23:35:26:264 [INFO]     sensors["Chase"]["scene_camera_info"]
-23:35:26:264 [INFO]     sensors["DownCamera"]["scene_camera"]
-23:35:26:266 [INFO]     sensors["DownCamera"]["scene_camera_info"]
-23:35:26:267 [INFO]     sensors["DownCamera"]["depth_camera"]
-23:35:26:267 [INFO]     sensors["DownCamera"]["depth_camera_info"]
-23:35:26:268 [INFO]     sensors["IMU1"]["imu_kinematics"]
-23:35:26:269 [INFO]     sensors["GPS"]["gps"]
-23:35:26:269 [INFO]     sensors["Barometer"]["barometer"]
-23:35:26:270 [INFO]     sensors["Magnetometer"]["magnetometer"]
-23:35:26:270 [INFO]     robot_info["actual_pose"]
-23:35:26:270 [INFO]     robot_info["collision_info"]
-23:35:26:270 [INFO]     robot_info["rotor_info"]
-23:35:26:270 [INFO] -------------------------------------------------
-23:35:26:271 [INFO] Drone 'Drone1' initialized for World scene '/Sim/SceneBasicDrone'
-23:35:38:224 [INFO] Loading scene config: scene_basic_drone_motor.jsonc
-23:35:40:934 [INFO] Getting the list of available topic info from the sim server...
-23:35:40:949 [INFO] Successfully received topic info list.
-23:35:40:949 [INFO] World object updated for the loaded scene '/Sim/SceneBasicDrone'. Note: Any previous Drone object instances may no longer be valid.
-23:35:40:949 [INFO] Initalizing Drone 'Drone1'...
-23:35:40:949 [INFO] -------------------------------------------------
-23:35:40:949 [INFO] The following topics can be subscribed to for robot 'Drone1':
-23:35:40:951 [INFO]     sensors["Chase"]["scene_camera"]
-23:35:40:952 [INFO]     sensors["Chase"]["scene_camera_info"]
-23:35:40:952 [INFO]     sensors["DownCamera"]["scene_camera"]
-23:35:40:953 [INFO]     sensors["DownCamera"]["scene_camera_info"]
-23:35:40:953 [INFO]     sensors["DownCamera"]["depth_camera"]
-23:35:40:953 [INFO]     sensors["DownCamera"]["depth_camera_info"]
-23:35:40:953 [INFO]     sensors["IMU1"]["imu_kinematics"]
-23:35:40:954 [INFO]     sensors["GPS"]["gps"]
-23:35:40:954 [INFO]     sensors["Barometer"]["barometer"]
-23:35:40:954 [INFO]     sensors["Magnetometer"]["magnetometer"]
-23:35:40:955 [INFO]     robot_info["actual_pose"]
-23:35:40:955 [INFO]     robot_info["collision_info"]
-23:35:40:955 [INFO]     robot_info["rotor_info"]
-23:35:40:955 [INFO] -------------------------------------------------
-23:35:40:955 [INFO] Drone 'Drone1' initialized for World scene '/Sim/SceneBasicDrone'
-23:35:52:912 [INFO] Loading scene config: scene_basic_drone_motor.jsonc
-23:35:54:483 [INFO] Getting the list of available topic info from the sim server...
-23:35:54:501 [INFO] Successfully received topic info list.
-23:35:54:501 [INFO] World object updated for the loaded scene '/Sim/SceneBasicDrone'. Note: Any previous Drone object instances may no longer be valid.
-23:35:54:503 [INFO] Initalizing Drone 'Drone1'...
-23:35:54:503 [INFO] -------------------------------------------------
-23:35:54:503 [INFO] The following topics can be subscribed to for robot 'Drone1':
-23:35:54:504 [INFO]     sensors["Chase"]["scene_camera"]
-23:35:54:504 [INFO]     sensors["Chase"]["scene_camera_info"]
-23:35:54:505 [INFO]     sensors["DownCamera"]["scene_camera"]
-23:35:54:505 [INFO]     sensors["DownCamera"]["scene_camera_info"]
-23:35:54:506 [INFO]     sensors["DownCamera"]["depth_camera"]
-23:35:54:506 [INFO]     sensors["DownCamera"]["depth_camera_info"]
-23:35:54:507 [INFO]     sensors["IMU1"]["imu_kinematics"]
-23:35:54:508 [INFO]     sensors["GPS"]["gps"]
-23:35:54:508 [INFO]     sensors["Barometer"]["barometer"]
-23:35:54:508 [INFO]     sensors["Magnetometer"]["magnetometer"]
-23:35:54:509 [INFO]     robot_info["actual_pose"]
-23:35:54:509 [INFO]     robot_info["collision_info"]
-23:35:54:509 [INFO]     robot_info["rotor_info"]
-23:35:54:510 [INFO] -------------------------------------------------
-23:35:54:512 [INFO] Drone 'Drone1' initialized for World scene '/Sim/SceneBasicDrone'
-23:36:06:332 [INFO] Loading scene config: scene_basic_drone_motor.jsonc
-23:36:08:004 [INFO] Getting the list of available topic info from the sim server...
-23:36:08:029 [INFO] Successfully received topic info list.
-23:36:08:029 [INFO] World object updated for the loaded scene '/Sim/SceneBasicDrone'. Note: Any previous Drone object instances may no longer be valid.
-23:36:08:030 [INFO] Initalizing Drone 'Drone1'...
-23:36:08:030 [INFO] -------------------------------------------------
-23:36:08:031 [INFO] The following topics can be subscribed to for robot 'Drone1':
-23:36:08:031 [INFO]     sensors["Chase"]["scene_camera"]
-23:36:08:033 [INFO]     sensors["Chase"]["scene_camera_info"]
-23:36:08:033 [INFO]     sensors["DownCamera"]["scene_camera"]
-23:36:08:034 [INFO]     sensors["DownCamera"]["scene_camera_info"]
-23:36:08:034 [INFO]     sensors["DownCamera"]["depth_camera"]
-23:36:08:034 [INFO]     sensors["DownCamera"]["depth_camera_info"]
-23:36:08:035 [INFO]     sensors["IMU1"]["imu_kinematics"]
-23:36:08:036 [INFO]     sensors["GPS"]["gps"]
-23:36:08:037 [INFO]     sensors["Barometer"]["barometer"]
-23:36:08:037 [INFO]     sensors["Magnetometer"]["magnetometer"]
-23:36:08:037 [INFO]     robot_info["actual_pose"]
-23:36:08:038 [INFO]     robot_info["collision_info"]
-23:36:08:039 [INFO]     robot_info["rotor_info"]
-23:36:08:040 [INFO] -------------------------------------------------
-23:36:08:041 [INFO] Drone 'Drone1' initialized for World scene '/Sim/SceneBasicDrone'
-23:36:19:785 [INFO] Loading scene config: scene_basic_drone_motor.jsonc
-23:36:21:627 [INFO] Getting the list of available topic info from the sim server...
-23:36:21:649 [INFO] Successfully received topic info list.
-23:36:21:650 [INFO] World object updated for the loaded scene '/Sim/SceneBasicDrone'. Note: Any previous Drone object instances may no longer be valid.
-23:36:21:651 [INFO] Initalizing Drone 'Drone1'...
-23:36:21:652 [INFO] -------------------------------------------------
-23:36:21:652 [INFO] The following topics can be subscribed to for robot 'Drone1':
-23:36:21:653 [INFO]     sensors["Chase"]["scene_camera"]
-23:36:21:655 [INFO]     sensors["Chase"]["scene_camera_info"]
-23:36:21:656 [INFO]     sensors["DownCamera"]["scene_camera"]
-23:36:21:656 [INFO]     sensors["DownCamera"]["scene_camera_info"]
-23:36:21:657 [INFO]     sensors["DownCamera"]["depth_camera"]
-23:36:21:657 [INFO]     sensors["DownCamera"]["depth_camera_info"]
-23:36:21:657 [INFO]     sensors["IMU1"]["imu_kinematics"]
-23:36:21:659 [INFO]     sensors["GPS"]["gps"]
-23:36:21:659 [INFO]     sensors["Barometer"]["barometer"]
-23:36:21:659 [INFO]     sensors["Magnetometer"]["magnetometer"]
-23:36:21:659 [INFO]     robot_info["actual_pose"]
-23:36:21:660 [INFO]     robot_info["collision_info"]
-23:36:21:660 [INFO]     robot_info["rotor_info"]
-23:36:21:661 [INFO] -------------------------------------------------
-23:36:21:661 [INFO] Drone 'Drone1' initialized for World scene '/Sim/SceneBasicDrone'
-23:36:33:538 [INFO] Disconnecting from simulation server...
-23:36:33:540 [INFO] Disconnected.
+09:47:26:537 [INFO] Connecting to simulation server at 127.0.0.1
+09:47:26:559 [INFO] Connection opened.
+09:47:26:568 [INFO] Started the pub-sub topic receiving thread.
+09:47:26:568 [INFO] Loading scene config: scene_basic_drone_motor.jsonc
+09:47:28:679 [INFO] Getting the list of available topic info from the sim server...
+09:47:28:692 [INFO] Successfully received topic info list.
+09:47:28:693 [INFO] World object updated for the loaded scene '/Sim/SceneBasicDrone'. Note: Any previous Drone object instances may no longer be valid.
+09:47:28:694 [INFO] Trajectory 'null_trajectory' imported successfully.
+09:47:28:695 [INFO] Loading scene config: scene_basic_drone_motor.jsonc
+09:47:30:092 [INFO] Getting the list of available topic info from the sim server...
+09:47:30:103 [INFO] Successfully received topic info list.
+09:47:30:104 [INFO] World object updated for the loaded scene '/Sim/SceneBasicDrone'. Note: Any previous Drone object instances may no longer be valid.
+09:47:30:104 [INFO] Initalizing Drone 'Drone1'...
+09:47:30:104 [INFO] -------------------------------------------------
+09:47:30:104 [INFO] The following topics can be subscribed to for robot 'Drone1':
+09:47:30:106 [INFO]     sensors["Chase"]["scene_camera"]
+09:47:30:106 [INFO]     sensors["Chase"]["scene_camera_info"]
+09:47:30:106 [INFO]     sensors["DownCamera"]["scene_camera"]
+09:47:30:106 [INFO]     sensors["DownCamera"]["scene_camera_info"]
+09:47:30:106 [INFO]     sensors["DownCamera"]["depth_camera"]
+09:47:30:107 [INFO]     sensors["DownCamera"]["depth_camera_info"]
+09:47:30:108 [INFO]     sensors["IMU1"]["imu_kinematics"]
+09:47:30:108 [INFO]     sensors["GPS"]["gps"]
+09:47:30:108 [INFO]     sensors["Barometer"]["barometer"]
+09:47:30:109 [INFO]     sensors["Magnetometer"]["magnetometer"]
+09:47:30:109 [INFO]     robot_info["actual_pose"]
+09:47:30:109 [INFO]     robot_info["collision_info"]
+09:47:30:110 [INFO]     robot_info["rotor_info"]
+09:47:30:111 [INFO] -------------------------------------------------
+09:47:30:111 [INFO] Drone 'Drone1' initialized for World scene '/Sim/SceneBasicDrone'
+09:47:42:066 [INFO] Disconnecting from simulation server...
+09:47:42:067 [INFO] Disconnected.

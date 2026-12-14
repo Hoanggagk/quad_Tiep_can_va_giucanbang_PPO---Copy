@@ -136,6 +136,7 @@ class DroneMotorHoverEnv(Env):
     """Environment hover với residual action của bốn rotor độc lập."""
 
     REWARD_VERSION = MOTOR_REWARD_VERSION
+    INCLUDE_APPROACH_REWARD = True
     TAKEOFF_CURRICULUM_HOLD_SECONDS = 2.0
     metadata = {"render_modes": ["human"]}
     MAX_STEPS_PER_EPISODE = round(
@@ -808,6 +809,8 @@ class DroneMotorHoverEnv(Env):
             crashed=self.crashed,
         )
 
+        if not self.INCLUDE_APPROACH_REWARD:
+            del terms["approach"]
         total = float(sum(terms.values()))
         terms["total"] = total
         terms["position_error_m"] = position_error

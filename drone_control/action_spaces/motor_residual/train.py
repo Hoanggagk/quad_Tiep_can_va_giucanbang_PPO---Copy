@@ -174,7 +174,9 @@ def save_checkpoint_with_metadata(
         raise
 
 
-def validate_resume_checkpoint(checkpoint_path: Path) -> dict[str, Any]:
+def validate_resume_checkpoint(
+    checkpoint_path: Path, *, expected_reward_version: int = DroneMotorHoverEnv.REWARD_VERSION
+) -> dict[str, Any]:
     checkpoint_path = Path(checkpoint_path)
     if not checkpoint_path.is_file():
         raise FileNotFoundError(f"Không tìm thấy checkpoint: {checkpoint_path}")
@@ -193,7 +195,7 @@ def validate_resume_checkpoint(checkpoint_path: Path) -> dict[str, Any]:
         "policy_distribution": POLICY_DISTRIBUTION,
         "observation_schema_version": OBSERVATION_SCHEMA_VERSION,
         "observation_layout": list(OBSERVATION_LAYOUT),
-        "reward_version": DroneMotorHoverEnv.REWARD_VERSION,
+        "reward_version": expected_reward_version,
         "projectairsim_signal_bounds": {
             "low": PROJECTAIRSIM_SIGNAL_BOUNDS[0],
             "high": PROJECTAIRSIM_SIGNAL_BOUNDS[1],

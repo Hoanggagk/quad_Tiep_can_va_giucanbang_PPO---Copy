@@ -27,7 +27,6 @@
   "72": "Direct Four Actuator Reinforcement Learning",
   "73": "Ppo Configuration Reference",
   "74": "Drone_Control Action_Spaces __Init__ Py",
-  "75": "Drone_Control Action_Spaces Motor_Residual __Init__ Py",
   "76": "Velocity_Ned __Init__ Py",
   "77": "Algorithms __Init__ Py",
   "78": "Drone_Control __Init__ Py",
@@ -125,7 +124,6 @@
   "173": "Noisy Attitude Analysis Episode 2",
   "174": "World",
   "179": "RewardConfig",
-  "180": "PPO",
   "182": "PPO",
   "183": "USG.cls"
 }

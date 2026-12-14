@@ -391,9 +391,9 @@
     "semantic_hash": ""
   },
   "drone_control/action_spaces/motor_residual/env.py": {
-    "mtime": 1796832960.860381,
-    "seen": 1796833386.1034744,
-    "ast_hash": "d18b01a3020471bb1cf5667be40c74f4",
+    "mtime": 1797174877.059743,
+    "seen": 1797174906.2895942,
+    "ast_hash": "11e44cb59af1fabdec297e4cce1233cb",
     "semantic_hash": ""
   },
   "drone_control/action_spaces/motor_residual/monitoring.py": {
@@ -403,9 +403,9 @@
     "semantic_hash": ""
   },
   "drone_control/action_spaces/motor_residual/train.py": {
-    "mtime": 1796698922.8735938,
-    "seen": 1796699097.72725,
-    "ast_hash": "8041e39831bb69ed71214bfe0e7faedf",
+    "mtime": 1797174877.0587249,
+    "seen": 1797174906.2895942,
+    "ast_hash": "0b69fa339f71c66c39bec104e43c49eb",
     "semantic_hash": ""
   },
   "drone_control/action_spaces/velocity_ned/__init__.py": {
@@ -716,9 +716,9 @@
     "semantic_hash": "635891da7a476ee0a8f46d711d235753"
   },
   "docs/HUONG_DAN_SU_DUNG.md": {
-    "mtime": 1796699016.0561059,
-    "seen": 1796699097.72725,
-    "ast_hash": "1192824276c4f36e02b9a0d0950f25a2",
+    "mtime": 1797181433.7319968,
+    "seen": 1797181464.4224768,
+    "ast_hash": "730add064dc98c1b693f017ee031f9e8",
     "semantic_hash": ""
   },
   "docs/KE_HOACH_KHAC_PHUC_DANH_GIA_CAU_HINH_PPO.md": {
@@ -1244,9 +1244,9 @@
     "semantic_hash": "f72515a515030a0b4d9d87e51216e247"
   },
   "drone-control-using-reinforcement-learning/gym_pybullet_drones/envs/ProjectAirSimMotorHoverAviary.py": {
-    "mtime": 1796717570.7623456,
-    "seen": 1796833386.1034744,
-    "ast_hash": "038cbf13527f1366a1554ceee8ef9789",
+    "mtime": 1796912176.2842965,
+    "seen": 1797092761.9232345,
+    "ast_hash": "c2731c365470b8f096e1e3426550f4fb",
     "semantic_hash": ""
   },
   "drone-control-using-reinforcement-learning/gym_pybullet_drones/learning/__init__.py": {
@@ -1256,9 +1256,9 @@
     "semantic_hash": ""
   },
   "drone-control-using-reinforcement-learning/gym_pybullet_drones/learning/motor_train.py": {
-    "mtime": 1796717570.7629118,
-    "seen": 1796833386.1034744,
-    "ast_hash": "ee8e7d882f18e4ef5346dc936c8ffa29",
+    "mtime": 1796912176.2842965,
+    "seen": 1797092761.9232345,
+    "ast_hash": "40e790d2b42000b1b09dc48216a9fbcd",
     "semantic_hash": ""
   },
   "drone-control-using-reinforcement-learning/gym_pybullet_drones/motor_transfer.py": {
@@ -1268,9 +1268,9 @@
     "semantic_hash": ""
   },
   "drone-control-using-reinforcement-learning/tests/test_motor_transfer.py": {
-    "mtime": 1796717570.7629118,
-    "seen": 1796833386.1034744,
-    "ast_hash": "4d82156bf4fbdf7ad742d8cf410a8dee",
+    "mtime": 1796912176.285297,
+    "seen": 1797092761.9232345,
+    "ast_hash": "fba454b5685ba328e18a2af85bd391d8",
     "semantic_hash": ""
   },
   "drone-control-using-reinforcement-learning/tests/test_projectairsim_motor_env.py": {
@@ -1328,9 +1328,9 @@
     "semantic_hash": ""
   },
   "drone-control-using-reinforcement-learning/docs/HUONG_DAN_CHAY_CHUONG_TRINH.md": {
-    "mtime": 1796831806.3514435,
-    "seen": 1796833386.104476,
-    "ast_hash": "ddd52d4225200694cb5b50983b6b3231",
+    "mtime": 1796911869.0638142,
+    "seen": 1797092761.9232345,
+    "ast_hash": "60de220bb7546a8401b99749dda85c0e",
     "semantic_hash": ""
   },
   "drone-control-using-reinforcement-learning/tests/test_train_hover.py": {
@@ -1472,9 +1472,9 @@
     "semantic_hash": ""
   },
   "drone-control-using-reinforcement-learning/docs/configurations/motor/MOTOR_TRAIN_PPO_CONFIGURATION.md": {
-    "mtime": 1796717570.7617428,
-    "seen": 1796833386.104476,
-    "ast_hash": "f4f97153afefb15573e773a30718211a",
+    "mtime": 1796912176.283285,
+    "seen": 1797092761.9232345,
+    "ast_hash": "9dd0d5c18a35a829fb2efd399abedb85",
     "semantic_hash": ""
   },
   "drone_control/action_spaces/motor_residual/docs/ACTOR_CRITIC.md": {
@@ -1574,9 +1574,111 @@
     "semantic_hash": ""
   },
   "drone_control/action_spaces/motor_residual/docs/PYBULLET_TO_PROJECTAIRSIM_PLAN.md": {
-    "mtime": 1796832839.1269937,
-    "seen": 1796833386.104476,
-    "ast_hash": "37abf5d466bca822e472fc3ee42e9d4b",
+    "mtime": 1796834071.731429,
+    "seen": 1797092761.9232345,
+    "ast_hash": "aea7e6960d1af84a95f7820bc23959be",
+    "semantic_hash": ""
+  },
+  "drone-control-using-reinforcement-learning/gym_pybullet_drones/learning/motor_train_3r.py": {
+    "mtime": 1796912176.2842965,
+    "seen": 1797092761.9232345,
+    "ast_hash": "c97230de6d3901d7f19f4a4d3bd807e4",
+    "semantic_hash": ""
+  },
+  "drone_control/action_spaces/motor_residual/control_disturbance.py": {
+    "mtime": 1797180787.5931382,
+    "seen": 1797180813.46025,
+    "ast_hash": "3fa18256d6ab793f7d399ce4b72948d7",
+    "semantic_hash": ""
+  },
+  "evaluation_results/motor_projectairsim_20261209_232454_746047.json": {
+    "mtime": 1796833532.3052452,
+    "seen": 1797092761.9232345,
+    "ast_hash": "e79cc97cbecb844f1040fe01d891de60",
+    "semantic_hash": ""
+  },
+  "evaluation_results/motor_projectairsim_20261209_232536_052983.json": {
+    "mtime": 1796833580.6569264,
+    "seen": 1797092761.9232345,
+    "ast_hash": "5fe375ee5cfaa6d8c04e8954345c361f",
+    "semantic_hash": ""
+  },
+  "evaluation_results/motor_projectairsim_20261209_232700_725458.json": {
+    "mtime": 1796833670.2066104,
+    "seen": 1797092761.9232345,
+    "ast_hash": "fe65495fe1e9304a7712628966763ed8",
+    "semantic_hash": ""
+  },
+  "evaluation_results/motor_projectairsim_20261209_232831_952359.json": {
+    "mtime": 1796833789.3726723,
+    "seen": 1797092761.9232345,
+    "ast_hash": "65fbdc158d85b54948e286130e66a671",
+    "semantic_hash": ""
+  },
+  "evaluation_results/motor_projectairsim_20261209_233520_723188.json": {
+    "mtime": 1796834193.5430295,
+    "seen": 1797092761.9232345,
+    "ast_hash": "65fbdc158d85b54948e286130e66a671",
+    "semantic_hash": ""
+  },
+  "evaluation_results/motor_transfer_open_loop_20261209_232314_881571.json": {
+    "mtime": 1796833394.8880837,
+    "seen": 1797092761.9232345,
+    "ast_hash": "93540ada6be715eeda7b1eb18572e7eb",
+    "semantic_hash": ""
+  },
+  "evaluation_results/motor_transfer_open_loop_20261209_232451_578201.json": {
+    "mtime": 1796833491.5807195,
+    "seen": 1797092761.9232345,
+    "ast_hash": "0a46a34fff6e27a09df55d58aec84d0a",
+    "semantic_hash": ""
+  },
+  "evaluation_results/motor_transfer_open_loop_20261209_232657_588916.json": {
+    "mtime": 1796833617.5945299,
+    "seen": 1797092761.9232345,
+    "ast_hash": "0792426798ab1720b4f5f3ab41cd0935",
+    "semantic_hash": ""
+  },
+  "tests/action_spaces/motor_residual/test_control_disturbance.py": {
+    "mtime": 1797180787.5931382,
+    "seen": 1797180813.46025,
+    "ast_hash": "2ff1b4d29ea6d101e94ecb5a6e8bdd13",
+    "semantic_hash": ""
+  },
+  "control_results/motor_disturbance/20261212_233655_316514/summary.json": {
+    "mtime": 1797093478.8901596,
+    "seen": 1797174684.9502423,
+    "ast_hash": "c1306bbc666654cb91d32e4e7e820bda",
+    "semantic_hash": ""
+  },
+  "drone_control/action_spaces/motor_residual/control_disturbance_3r.py": {
+    "mtime": 1797181433.7319968,
+    "seen": 1797181464.4224768,
+    "ast_hash": "0f60b9edc286b19072b6f46f72c5abfb",
+    "semantic_hash": ""
+  },
+  "control_results/motor_disturbance/20261213_222727_236479/summary.json": {
+    "mtime": 1797175695.5440612,
+    "seen": 1797180813.4592302,
+    "ast_hash": "3ef834c79d667531b4b363d1134f1102",
+    "semantic_hash": ""
+  },
+  "control_results/motor_disturbance/20261213_223106_244016/summary.json": {
+    "mtime": 1797175883.0730355,
+    "seen": 1797180813.4592302,
+    "ast_hash": "38b0736567b5bf4c4d5e07e7508e81db",
+    "semantic_hash": ""
+  },
+  "control_results/motor_disturbance_3r/20261213_222612_825225/summary.json": {
+    "mtime": 1797175615.9265902,
+    "seen": 1797180813.4592302,
+    "ast_hash": "3be4b4fe430ca182648efd2c95438acc",
+    "semantic_hash": ""
+  },
+  "control_results/motor_disturbance/20261213_223106_244016/trajectory.png": {
+    "mtime": 1797175885.496796,
+    "seen": 1797180813.46025,
+    "ast_hash": "278900a69b6a113f1549a081a44acfe6",
     "semantic_hash": ""
   }
 }

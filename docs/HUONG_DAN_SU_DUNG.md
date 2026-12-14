@@ -244,6 +244,78 @@ Checkpoint bắt buộc có sidecar `.pth.json` hợp lệ, schema v9,
 Checkpoint 100 Hz có thể resume nếu khớp các trường tương thích. Lượt chạy
 mới dùng chu kỳ điều khiển 20 ms. Xem [kiểm tra checkpoint motor](../drone_control/action_spaces/motor_residual/docs/ACTION_SPACE.md#7-checkpoint-kiểm-tra-và-đánh-giá-trong-projectairsim).
 
+### 5.5. Thử nghiệm PPO-4R có xung lực trong ProjectAirSim
+
+[Chương trình `motor_residual/control_disturbance.py`](../drone_control/action_spaces/motor_residual/control_disturbance.py)
+chạy policy xác định với bốn action `[FL, FR, RL, RR]` ở 50 Hz. Checkpoint
+mặc định là `final_episode_001794_step_001000000.pth` trong run
+`pybullet_motor_20261208_094916_911405` của PyBullet. Giữ file `.pth.json`
+cùng tên bên cạnh checkpoint.
+
+Mở ProjectAirSim và chạy từ thư mục gốc của repo. Lệnh đầu kiểm tra nạp
+checkpoint ngoại tuyến. Lệnh thứ hai chạy thử nghiệm trong simulator.
+
+```powershell
+& 'D:\software\miniconda\python.exe' -m drone_control.action_spaces.motor_residual.control_disturbance --check-model
+& 'D:\software\miniconda\python.exe' -m drone_control.action_spaces.motor_residual.control_disturbance
+```
+
+Mặc định chương trình chạy 5 episode với seed 42–46 trong kịch bản `takeoff`,
+mỗi episode tối đa 15 giây. Lực `[0, 0, 8.86]` N trong hệ North–East–Down tác
+dụng hướng xuống từ giây 4,50 đến 4,60 sau khi reset, để mô phỏng tác động
+của một vật rơi từ trên cao lên drone bằng một xung lực ngoại sinh.
+
+Ví dụ đổi lực sang hướng Đông và chạy đối chứng với cùng checkpoint, seed
+và điều kiện khởi tạo:
+
+```powershell
+& 'D:\software\miniconda\python.exe' -m drone_control.action_spaces.motor_residual.control_disturbance `
+  --episodes 5 --seed 42 --force-n 0 3 0 --disturbance-start 5 --disturbance-duration 0.2
+& 'D:\software\miniconda\python.exe' -m drone_control.action_spaces.motor_residual.control_disturbance `
+  --episodes 5 --seed 42 --force-n 0 0 0 --disturbance-start 5 --disturbance-duration 0.2
+```
+
+Thời điểm bắt đầu và thời lượng xung phải là bội số của 0,02 giây, với xung
+nằm trọn trong thời lượng episode. Dùng `--model` để chọn checkpoint khác,
+`--save-dir` để đổi thư mục kết quả và `--no-plot` để chạy chỉ với CSV và JSON.
+
+Mỗi lượt chạy tạo một thư mục riêng dưới `control_results/motor_disturbance/`.
+
+- `summary.json` ghi cấu hình xung lực, kết quả và nguyên nhân dừng theo từng episode. Xung mặc định đủ 5 bước. Với lệnh có lực khác 0, `disturbance_applied_steps` bằng 0 nếu episode kết thúc trước khi bắt đầu xung, và nhỏ hơn số bước đặt nếu episode kết thúc giữa xung.
+- `trajectory_epNNN.csv` dùng các cột `time_s,x_m,y_m,z_m,roll_deg,pitch_deg,yaw_deg`. `z_m` là độ cao dương lên, còn roll, pitch và yaw tính bằng độ.
+- `telemetry_epNNN.csv` ghi trạng thái NED, action, tín hiệu motor, RPM lệnh và lực đã áp dụng ở mỗi bước.
+- `trajectory.png` hiển thị quỹ đạo, sai số vị trí, góc và tín hiệu motor. Vùng màu cam đánh dấu khoảng thời gian đặt xung.
+
+Dùng thư mục in ở dòng `Results:` làm đầu vào cho `visualize_results.py`.
+Tham số `--goal` nhận tọa độ NED, nên `--goal 0 0 -2` biểu thị độ cao 2 m.
+
+```powershell
+$run = 'control_results/motor_disturbance/<run_id>'
+python -m tools.visualization.visualize_results --trajectories $run --goal 0 0 -2
+```
+
+### 5.6. Thử nghiệm PPO-3R với cùng xung lực
+
+[Chương trình `motor_residual/control_disturbance_3r.py`](../drone_control/action_spaces/motor_residual/control_disturbance_3r.py)
+dùng checkpoint `final_episode_001842_step_001000000.pth` trong run
+`pybullet_motor_3r_20261208_130813_088003`. Policy PPO-3R điều khiển bốn motor
+`[FL, FR, RL, RR]`. Reward gồm ba thành phần vị trí, tư thế và sống sót.
+
+```powershell
+& 'D:\software\miniconda\python.exe' -m drone_control.action_spaces.motor_residual.control_disturbance_3r --check-model
+& 'D:\software\miniconda\python.exe' -m drone_control.action_spaces.motor_residual.control_disturbance_3r
+```
+
+Dùng các tham số ở mục 5.5 để thay đổi xung lực hoặc chạy đối chứng.
+Kết quả mặc định nằm trong `control_results/motor_disturbance_3r/`. File
+`trajectory_epNNN.csv` dùng cùng định dạng quỹ đạo 7 cột như PPO-4R, với độ cao
+dương lên và góc tính bằng độ. File `telemetry_epNNN.csv` lưu dữ liệu motor và lực.
+
+```powershell
+$run = 'control_results/motor_disturbance_3r/<run_id>'
+python -m tools.visualization.visualize_results --trajectories $run --goal 0 0 -2
+```
+
 ## 6. Vẽ và phân tích kết quả
 
 ```powershell
